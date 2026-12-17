@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const challanController_js_1 = require("../controllers/challanController.js");
+const authMiddleware_js_1 = require("../middleware/authMiddleware.js");
+const router = (0, express_1.Router)();
+router.post('/', authMiddleware_js_1.protect, authMiddleware_js_1.authorizePolice, challanController_js_1.createChallan);
+router.get('/', authMiddleware_js_1.protect, challanController_js_1.getChallans);
+router.patch('/:id/pay', authMiddleware_js_1.protect, authMiddleware_js_1.authorizePolice, challanController_js_1.markChallanAsPaid);
+exports.default = router;
