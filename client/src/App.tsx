@@ -1,4 +1,3 @@
-
 import {
   BrowserRouter,
   Navigate,
@@ -9,12 +8,14 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import PoliceDashboard from './pages/PoliceDashboard';
 import UserDashboard from './pages/UserDashboard';
 
-const HomeRedirect = () => {
+/** Visitors see the landing page; signed-in users go straight to their portal. */
+const Home = () => {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -22,7 +23,7 @@ const HomeRedirect = () => {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Landing />;
   }
 
   return (
@@ -36,7 +37,7 @@ const HomeRedirect = () => {
 const AppRoutes = () => {
   return (
     <Routes>
-      <Route path="/" element={<HomeRedirect />} />
+      <Route path="/" element={<Home />} />
 
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />

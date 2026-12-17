@@ -1,243 +1,247 @@
-import { useEffect, useRef, useState } from 'react'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import './MotorcycleHero.css'
-gsap.registerPlugin(ScrollTrigger)
+import { useRef, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useGSAP } from '@gsap/react';
+import { ArrowUpRight } from 'lucide-react';
+import {
+  FRAME_ASPECT,
+  FRAME_COUNT,
+  GROUND,
+  loadBikeFrames,
+  paintBike,
+} from '../lib/bikeFrames';
+import './MotorcycleHero.css';
 
-const FRAME_COUNT = 119
-const FRAME_PATH = '/vehicle-sequence-transparent'
+gsap.registerPlugin(ScrollTrigger, useGSAP);
+
+const CHAPTERS = ['Record', 'Issue', 'Settle'];
+
+/** Chapter copy fades up from below and out toward the top, so it reads as one continuous move. */
+const enter = { autoAlpha: 0, y: 36, filter: 'blur(6px)' };
+const shown = { autoAlpha: 1, y: 0, filter: 'blur(0px)' };
+const leave = { autoAlpha: 0, y: -36, filter: 'blur(6px)' };
 
 export default function MotorcycleHero() {
-  const sectionRef = useRef<HTMLElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [loaded, setLoaded] = useState(false)
+  const sectionRef = useRef<HTMLElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
-    const canvas = canvasRef.current
-    const section = sectionRef.current
-    const ctx = canvas?.getContext('2d')
+  useGSAP(
+    () => {
+      const section = sectionRef.current;
+      const canvas = canvasRef.current;
+      if (!section || !canvas) return;
 
-    if (!canvas || !section || !ctx) return
+      const { frames, firstFrame } = loadBikeFrames();
+      const state = { progress: 0 };
+      let disposed = false;
 
-    let cancelled = false
-    let images: HTMLImageElement[] = []
-    let currentFrame = 0
-    let currentProgress = 0
-    let availableFrames = 0
-    let trigger: ScrollTrigger | undefined
+      const angleEl = section.querySelector<HTMLElement>('[data-angle]');
+      const indexEl = section.querySelector<HTMLElement>('[data-index]');
+      const nameEl = section.querySelector<HTMLElement>('[data-name]');
+      const ticks = section.querySelectorAll<HTMLElement>('[data-tick]');
 
-    const drawFrame = (index: number, progress = 0) => {
-      const image = images[index]
-      if (!image?.complete || !image.naturalWidth) return
+      let lastChapter = -1;
 
-      const width = canvas.clientWidth
-      const height = canvas.clientHeight
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const render = () => {
+        const cw = canvas.clientWidth;
+        const ch = canvas.clientHeight;
+        if (!cw || !ch) return;
 
-      canvas.width = Math.round(width * dpr)
-      canvas.height = Math.round(height * dpr)
+        const compact = cw < 760;
+        const width = compact
+          ? Math.min(cw * 1.02, ch * 0.5 * FRAME_ASPECT)
+          : Math.min(cw * 0.52, ch * 0.66 * FRAME_ASPECT, 860);
+        const drawH = width / FRAME_ASPECT;
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.clearRect(0, 0, width, height)
+        // Stand the bike on the road strip: its contact shadow sits at the ground line.
+        const ground = ch * (compact ? 0.86 : 0.855);
+        const cy = (ground - drawH * GROUND + drawH / 2) / ch;
 
-      const fitScale = Math.min(
-        width / image.naturalWidth,
-        height / image.naturalHeight,
-      )
+        paintBike(canvas, frames, {
+          cx: compact ? 0.5 : 0.69,
+          cy,
+          width,
+          position: state.progress * (FRAME_COUNT - 1),
+        });
 
-      // Transition from hero scale to corner scale.
-      const startScale = 1.8
-      const endScale = 0.52
-
-      const scaleFactor =
-        startScale + (endScale - startScale) * progress
-
-      const scale = fitScale * scaleFactor
-
-      const drawWidth = image.naturalWidth * scale
-      const drawHeight = image.naturalHeight * scale
-
-      // The bike starts on the right side of the hero.
-      const startX = width * 0.70
-      const startY = height * 0.50
-
-      // Destination: bottom-right corner.
-      const endX = width * 0.84
-      const endY = height * 0.78
-
-      const centerX = startX + (endX - startX) * progress
-      const centerY = startY + (endY - startY) * progress
-
-      const x = centerX - drawWidth / 2
-      const y = centerY - drawHeight / 2
-
-      ctx.drawImage(image, x, y, drawWidth, drawHeight)
-    }
-
-    const resize = () => drawFrame(currentFrame, currentProgress)
-
-    const loadFrames = async () => {
-      images = Array.from({ length: FRAME_COUNT }, (_, index) => {
-        const image = new Image()
-        image.decoding = 'async'
-        image.src = `${FRAME_PATH}/${String(index + 1).padStart(4, '0')}.png`
-        return image
-      })
-
-      // Wait for the first frame before showing the hero.
-      try {
-        await images[0].decode()
-      } catch {
-        if (!cancelled) {
-          console.error('Could not load the first motorcycle frame.')
+        const chapter = state.progress < 0.33 ? 0 : state.progress < 0.68 ? 1 : 2;
+        if (angleEl) {
+          angleEl.textContent = `${String(Math.round(state.progress * 360)).padStart(3, '0')}°`;
         }
-        return
-      }
+        if (chapter !== lastChapter) {
+          lastChapter = chapter;
+          if (indexEl) indexEl.textContent = `0${chapter + 1}`;
+          if (nameEl) nameEl.textContent = CHAPTERS[chapter];
+          ticks.forEach((tick, i) => tick.toggleAttribute('data-on', i <= chapter));
+        }
+      };
 
-      if (cancelled) return
+      const mm = gsap.matchMedia();
 
-      availableFrames = 1
-      currentFrame = 0
-      drawFrame(0)
-      setLoaded(true)
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        const chapters = gsap.utils.toArray<HTMLElement>('.hero-chapter', section);
+        const [one, two, three] = chapters;
 
-      // Prepare the remaining frames.
-      images.slice(1).forEach((image) => {
-        image.decode()
-          .then(() => {
-            if (cancelled) return
+        // Chapter one is visible on load, the others wait for their moment.
+        gsap.set([two, three], enter);
 
-            availableFrames++
-            // Redraw if this is the frame currently requested.
-            if (images[currentFrame] === image) {
-              drawFrame(currentFrame)
-            }
-          })
-          .catch(() => {
-            console.warn('A motorcycle frame failed to load:', image.src)
-          })
-      })
+        const timeline = gsap.timeline({
+          defaults: { ease: 'none' },
+          scrollTrigger: {
+            trigger: section,
+            start: 'top top',
+            end: '+=320%',
+            pin: true,
+            scrub: 0.45,
+            anticipatePin: 1,
+          },
+        });
 
-      // Scroll progress controls the displayed frame.
-      const playhead = { progress: 0 }
+        timeline
+          .to(state, { progress: 1, duration: 1, onUpdate: render }, 0)
+          .fromTo('.hero-ghost', { xPercent: 8 }, { xPercent: -8, duration: 1 }, 0)
+          .fromTo('.hero-dashes', { xPercent: 0 }, { xPercent: -50, duration: 1 }, 0)
+          .to(one, { ...leave, duration: 0.07 }, 0.25)
+          .to(two, { ...shown, duration: 0.07 }, 0.36)
+          .to(two, { ...leave, duration: 0.07 }, 0.61)
+          .to(three, { ...shown, duration: 0.07 }, 0.72)
+          .to('.hero-scroll', { autoAlpha: 0, duration: 0.05 }, 0.04);
 
-      trigger = ScrollTrigger.create({
-        trigger: section,
-        start: 'top top',
-        end: '+=180%',
-        pin: true,
-        scrub: 0.5,
-        animation: gsap.timeline()
-          .to(playhead, {
-            progress: 1,
-            ease: 'none',
-            onUpdate: () => {
-              currentProgress = playhead.progress
+        window.addEventListener('resize', render);
+        return () => window.removeEventListener('resize', render);
+      });
 
-              const requested = Math.round(
-                playhead.progress * (FRAME_COUNT - 1)
-              )
+      mm.add('(prefers-reduced-motion: reduce)', () => {
+        // No pinning or scrubbing: a still angle and the first chapter only.
+        state.progress = 0.3;
+        window.addEventListener('resize', render);
+        return () => window.removeEventListener('resize', render);
+      });
 
-              currentFrame = requested
+      firstFrame.then(() => {
+        if (disposed) return;
+        canvas.classList.add('is-ready');
+        render();
+      });
 
-              let frameToDraw = requested
+      // Frames keep streaming in behind the first one; repaint as the scrub catches up.
+      const repaint = window.setInterval(render, 400);
+      const stop = window.setTimeout(() => window.clearInterval(repaint), 8000);
 
-              while (
-                frameToDraw > 0 &&
-                !images[frameToDraw]?.naturalWidth
-              ) {
-                frameToDraw--
-              }
-
-              if (images[frameToDraw]?.naturalWidth) {
-                drawFrame(frameToDraw, currentProgress)
-              }
-            },
-          })
-          .to('.hero-copy', {
-  opacity: 0,
-  y: -35,
-  duration: 0.28,
-  ease: 'none',
-}, 0.48)
-
-.fromTo('.hero-transition', {
-  opacity: 0,
-  y: 35,
-}, {
-  opacity: 1,
-  y: 0,
-  duration: 0.32,
-  ease: 'none',
-}, 0.62)
-
-.to('.hero-transition', {
-  opacity: 0,
-  y: -20,
-  duration: 0.18,
-  ease: 'none',
-}, 0.91)
-
-.to('.hero-footer', {
-  opacity: 0,
-  duration: 0.2,
-  ease: 'none',
-}, 0.75)
-      })
-
-      window.addEventListener('resize', resize)
-    }
-
-    loadFrames()
-
-    return () => {
-      cancelled = true
-      window.removeEventListener('resize', resize)
-      trigger?.kill()
-    }
-  }, [])
+      return () => {
+        disposed = true;
+        window.clearInterval(repaint);
+        window.clearTimeout(stop);
+        mm.revert();
+      };
+    },
+    { scope: sectionRef },
+  );
 
   return (
-    <section ref={sectionRef} className="motorcycle-hero">
-      <div className="hero-copy">
-        <p className="hero-eyebrow">
-          TRAFFIC INTELLIGENCE
-        </p>
+    <section ref={sectionRef} className="hero" id="top">
+      <div className="hero-ghost" aria-hidden="true">
+        CHALLAN
+      </div>
 
-         <h2>
-    EVERY DETAIL.
-    <br />
-    <span>IN VIEW.</span>
-  </h2>
+      <div className="hero-chapters">
+        <div className="hero-chapter hero-chapter-one">
+          <p className="hero-eyebrow mono hero-rise" style={{ '--i': 0 } as CSSProperties}>
+            <span className="hero-eyebrow-dot" />
+            Traffic violation &amp; challan management
+          </p>
+          <h1 className="hero-rise" style={{ '--i': 1 } as CSSProperties}>
+            Every rule.
+            <br />
+            <em>On record.</em>
+          </h1>
+          <p className="hero-lede hero-rise" style={{ '--i': 2 } as CSSProperties}>
+            Register vehicles, record violations and issue challans in one
+            place, with separate portals for officers and owners.
+          </p>
+          <div className="hero-actions hero-rise" style={{ '--i': 3 } as CSSProperties}>
+            <Link className="btn btn-ink" to="/login">
+              Officer sign in <ArrowUpRight size={18} />
+            </Link>
+            <Link className="btn btn-ghost" to="/register">
+              Owner registration
+            </Link>
+          </div>
+        </div>
 
+        <div className="hero-chapter">
+          <p className="hero-eyebrow mono">
+            <span className="hero-eyebrow-dot" />
+            02 · Issue
+          </p>
+          <h2>
+            Turn a violation
+            <br />
+            into a <em>challan.</em>
+          </h2>
+          <p className="hero-lede">
+            Set the fine and the due date. Every challan stays linked to the
+            vehicle and the violation it came from.
+          </p>
+        </div>
 
-        <p className="hero-description">
-          Traffic intelligence. Violation tracking.
-          <br />
-          A clearer view of every journey.
-        </p>
+        <div className="hero-chapter">
+          <p className="hero-eyebrow mono">
+            <span className="hero-eyebrow-dot" />
+            03 · Settle
+          </p>
+          <h2>
+            Follow it until
+            <br />
+            it&rsquo;s <em>cleared.</em>
+          </h2>
+          <p className="hero-lede">
+            Pending and paid challans stay visible to officers and owners,
+            with the total pending fine always in view.
+          </p>
+          <div className="hero-actions">
+            <Link className="btn btn-ink" to="/login">
+              Open the portal <ArrowUpRight size={18} />
+            </Link>
+          </div>
+        </div>
+      </div>
 
-        <a className="hero-cta" href="#about">
-          EXPLORE THE SYSTEM <span>↗</span>
-        </a>
+      <div className="hero-road" aria-hidden="true">
+        <div className="hero-dashes" />
       </div>
 
       <canvas
         ref={canvasRef}
-        className="motorcycle-canvas"
-        aria-label="Motorcycle rotating through a rendered animation"
+        className="hero-canvas"
+        role="img"
+        aria-label="A motorcycle turning through a full rotation as you scroll"
       />
 
-      {!loaded && (
-        <div className="hero-loading">
-          LOADING VEHICLE SEQUENCE...
+      <div className="hero-hud on-ink">
+        <div className="hero-scroll mono">
+          <span className="hero-scroll-line" />
+          Scroll
         </div>
-      )}
 
-      <div className="hero-footer">
-        <span>SCROLL TO EXPLORE</span>
-        <span>120 FRAMES / VEHICLE VISUALIZATION</span>
+        <div className="hero-counter mono" aria-live="off">
+          <span data-index>01</span>
+          <span className="hero-counter-of">/ 03</span>
+          <span className="hero-counter-name" data-name>
+            Record
+          </span>
+          <span className="hero-ticks" aria-hidden="true">
+            <i data-tick data-on />
+            <i data-tick />
+            <i data-tick />
+          </span>
+        </div>
+
+        <div className="hero-angle mono">
+          Angle <span data-angle>000°</span>
+        </div>
       </div>
     </section>
-  )
+  );
 }

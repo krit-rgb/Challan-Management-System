@@ -277,7 +277,11 @@ const ViolationManagement = ({
               <tbody>
                 {violations.map((violation) => (
                   <tr key={violation._id}>
-                    <td>{getVehicleNumber(violation.vehicle)}</td>
+                    <td>
+                      <span className="plate">
+                        {getVehicleNumber(violation.vehicle)}
+                      </span>
+                    </td>
                     <td>{getViolationLabel(violation.violationType)}</td>
                     <td>{violation.location}</td>
                     <td>

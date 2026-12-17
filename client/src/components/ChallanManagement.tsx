@@ -280,7 +280,11 @@ const ChallanManagement = ({
                 {challans.map((challan) => (
                   <tr key={challan._id}>
                     <td>{challan.challanNumber}</td>
-                    <td>{getVehicleNumber(challan.vehicle)}</td>
+                    <td>
+                      <span className="plate">
+                        {getVehicleNumber(challan.vehicle)}
+                      </span>
+                    </td>
                     <td>{getViolationDetails(challan.violation)}</td>
                     <td>₹{challan.fineAmount.toLocaleString('en-IN')}</td>
                     <td>

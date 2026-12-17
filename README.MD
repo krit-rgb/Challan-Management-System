@@ -64,6 +64,16 @@ The application uses role-based authentication and MongoDB to maintain and retri
 - Blender
 - GSAP and ScrollTrigger
 
+## Interface and 3D Motorcycle
+
+The landing page hero, the sign-in screens and both dashboards use a motorcycle modelled and rendered in Blender (`blender/traffic_violation_hero_working1.blend`). It is a 120-frame turntable stored as transparent WebP images in `client/public/bike-sequence/`, and is drawn on a canvas:
+
+- **Landing page:** the bike turns as you scroll (GSAP ScrollTrigger).
+- **Sign in, register and dashboards:** the bike idles in a slow loop. Drag it, or use the left and right arrow keys, to turn it.
+- **Reduced motion:** with `prefers-reduced-motion` the hero does not pin or scrub.
+
+To regenerate the frames after changing the Blender scene, see the usage notes at the top of `blender/tools/render_bike_frames.py` and `blender/tools/crop_bike_frames.py`.
+
 ## Project Architecture
 
 The application follows a client-server architecture.

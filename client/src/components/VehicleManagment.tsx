@@ -389,7 +389,7 @@ const VehicleManagement = ({
                 return (
                   <tr key={vehicle._id}>
                     <td>
-                      <strong>{vehicle.registrationNumber}</strong>
+                      <span className="plate">{vehicle.registrationNumber}</span>
                     </td>
 
                     <td>

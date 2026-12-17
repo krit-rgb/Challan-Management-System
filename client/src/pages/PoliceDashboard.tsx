@@ -1,6 +1,7 @@
 import VehicleManagement from '../components/VehicleManagment';
 import { useEffect, useState } from 'react';
 import {
+  ArrowUpRight,
   CarFront,
   AlertTriangle,
   FileText,
@@ -12,6 +13,7 @@ import api from '../api/axios';
 import PoliceSidebar from '../components/PoliceSidebar';
 import PoliceHeader from '../components/PoliceHeader';
 import ChallanManagement from '../components/ChallanManagement';
+import BikeStage from '../components/BikeStage';
 import './PoliceDashboard.css';
 
 interface Vehicle {
@@ -79,6 +81,24 @@ const PoliceDashboard = () => {
     fetchDashboardData();
   }, []);
 
+  // Keep the sidebar in step with the section currently on screen.
+  useEffect(() => {
+    const sections = ['overview', 'vehicles', 'violations', 'challans']
+      .map((id) => document.getElementById(id))
+      .filter((element): element is HTMLElement => element !== null);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const current = entries.find((entry) => entry.isIntersecting);
+        if (current) setActiveSection(current.target.id);
+      },
+      { rootMargin: '-20% 0px -65% 0px' },
+    );
+
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, []);
+
   const navigateToSection = (section: string) => {
     setActiveSection(section);
 
@@ -100,6 +120,10 @@ const PoliceDashboard = () => {
   const pendingChallans = challans.filter(
     (challan) => challan.paymentStatus === 'pending'
   );
+
+  const awaitingChallan = violations.filter(
+    (violation) => violation.status === 'pending'
+  ).length;
 
   const pendingAmount = pendingChallans.reduce(
     (total, challan) => total + challan.fineAmount,
@@ -123,12 +147,7 @@ const PoliceDashboard = () => {
           {error && (
             <div className="dashboard-error">
               {error}
-              <button
-                onClick={fetchDashboardData}
-                style={{ marginLeft: 12 }}
-              >
-                Retry
-              </button>
+              <button onClick={fetchDashboardData}>Retry</button>
             </div>
           )}
 
@@ -143,11 +162,11 @@ const PoliceDashboard = () => {
               </div>
 
               <button
-                className="sidebar-link"
+                className="dashboard-refresh"
                 onClick={fetchDashboardData}
                 disabled={loading}
               >
-                <RefreshCw size={15} />
+                <RefreshCw size={16} />
                 Refresh
               </button>
             </div>
@@ -157,6 +176,33 @@ const PoliceDashboard = () => {
                 Loading dashboard information...
               </div>
             ) : (
+              <>
+              <div className="overview-banner on-ink">
+                <div className="overview-banner-glow" aria-hidden="true" />
+
+                <div className="overview-banner-copy">
+                  <p className="mono">Waiting for a challan</p>
+                  <div className="overview-count">
+                    <strong>{awaitingChallan}</strong>
+                    <span>
+                      {awaitingChallan === 1 ? 'violation has' : 'violations have'}{' '}
+                      no challan yet
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-signal btn-sm"
+                    onClick={() => navigateToSection('challans')}
+                  >
+                    Go to challans <ArrowUpRight size={18} />
+                  </button>
+                </div>
+
+                <div className="overview-banner-stage">
+                  <BikeStage speed={9} startFrame={88} scale={1} cy={0.5} shadow="rgba(0, 0, 0, 0.6)" />
+                </div>
+              </div>
+
               <div className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-card-top">
@@ -200,6 +246,7 @@ const PoliceDashboard = () => {
                   </div>
                 </div>
               </div>
+              </>
             )}
           </section>
 

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import BikeStage from '../components/BikeStage';
+import BrandMark from '../components/BrandMark';
 import './UserDashboard.css';
 
 interface Vehicle {
@@ -107,7 +109,7 @@ const UserDashboard = () => {
     <div className="user-dashboard">
       <header className="user-topbar">
         <div className="user-brand">
-          <div className="user-brand-icon">T</div>
+          <BrandMark size={40} />
           <div>
             <h2>Traffic Management</h2>
             <p>Vehicle Owner Portal</p>
@@ -132,22 +134,28 @@ const UserDashboard = () => {
       </header>
 
       <main className="user-dashboard-content">
-        <section className="user-welcome">
-          <div>
-            <p className="user-eyebrow">YOUR ACCOUNT</p>
+        <section className="user-welcome on-ink">
+          <div className="user-welcome-glow" aria-hidden="true" />
+
+          <div className="user-welcome-copy">
+            <p className="user-eyebrow">Your account</p>
             <h1>Welcome, {user?.name || 'User'}</h1>
             <p>
               View your registered vehicles, traffic violations and challan
               records in one place.
             </p>
+
+            <button
+              className="user-refresh-button"
+              onClick={fetchDashboardData}
+            >
+              Refresh records
+            </button>
           </div>
 
-          <button
-            className="user-refresh-button"
-            onClick={fetchDashboardData}
-          >
-            Refresh Records
-          </button>
+          <div className="user-welcome-stage">
+            <BikeStage speed={9} startFrame={88} scale={1} cy={0.5} shadow="rgba(0, 0, 0, 0.6)" />
+          </div>
         </section>
 
         {error && (
@@ -210,7 +218,7 @@ const UserDashboard = () => {
                 <tbody>
                   {vehicles.map((vehicle) => (
                     <tr key={vehicle._id}>
-                      <td><strong>{vehicle.registrationNumber}</strong></td>
+                      <td><span className="plate">{vehicle.registrationNumber}</span></td>
                       <td>{vehicle.make} {vehicle.model}</td>
                       <td>{formatLabel(vehicle.vehicleType)}</td>
                       <td>{vehicle.color || '—'}</td>
@@ -250,7 +258,7 @@ const UserDashboard = () => {
                 <tbody>
                   {violations.map((violation) => (
                     <tr key={violation._id}>
-                      <td>{getVehicleNumber(violation.vehicle)}</td>
+                      <td><span className="plate">{getVehicleNumber(violation.vehicle)}</span></td>
                       <td>{formatLabel(violation.violationType)}</td>
                       <td>{violation.location}</td>
                       <td>{formatDate(violation.violationDate)}</td>
@@ -302,8 +310,8 @@ const UserDashboard = () => {
                 <tbody>
                   {challans.map((challan) => (
                     <tr key={challan._id}>
-                      <td><strong>{challan.challanNumber}</strong></td>
-                      <td>{getVehicleNumber(challan.vehicle)}</td>
+                      <td><strong className="mono">{challan.challanNumber}</strong></td>
+                      <td><span className="plate">{getVehicleNumber(challan.vehicle)}</span></td>
                       <td>₹{challan.fineAmount.toLocaleString('en-IN')}</td>
                       <td>{formatDate(challan.issuedAt)}</td>
                       <td>{formatDate(challan.dueDate)}</td>

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../context/AuthContext';
+import AuthAside from '../components/AuthAside';
 import api from '../api/axios';
 
 import './Auth.css';
@@ -53,6 +54,8 @@ const Login = () => {
 
   return (
     <main className="auth-page">
+      <AuthAside />
+
       <div className="auth-container">
         <Link to="/" className="auth-back">
           ← Back to home
