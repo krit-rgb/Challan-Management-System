@@ -244,7 +244,7 @@ const VehicleManagement = ({
                         event.target.value
                       )
                     }
-                    placeholder="e.g. CH01AB1234"
+                    // placeholder="e.g. CH01AB1234"
                     required
                   />
                 </div>
@@ -279,7 +279,7 @@ const VehicleManagement = ({
                     onChange={(event) =>
                       updateField('make', event.target.value)
                     }
-                    placeholder="e.g. Honda"
+                    // placeholder="e.g. Honda"
                     required
                   />
                 </div>
@@ -292,7 +292,7 @@ const VehicleManagement = ({
                     onChange={(event) =>
                       updateField('model', event.target.value)
                     }
-                    placeholder="e.g. Shine"
+                    
                     required
                   />
                 </div>
@@ -305,7 +305,7 @@ const VehicleManagement = ({
                     onChange={(event) =>
                       updateField('color', event.target.value)
                     }
-                    placeholder="e.g. Black"
+                    
                   />
                 </div>
 
