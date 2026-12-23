@@ -10,11 +10,10 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 import Landing from './pages/Landing';
 import Login from './pages/Login';
-import Register from './pages/Register';
 import PoliceDashboard from './pages/PoliceDashboard';
-import UserDashboard from './pages/UserDashboard';
+import VehicleLookup from './pages/VehicleLookup';
 
-/** Visitors see the landing page; signed-in users go straight to their portal. */
+/** Visitors see the landing page; signed-in officers go straight to their desk. */
 const Home = () => {
   const { user, loading } = useAuth();
 
@@ -22,16 +21,7 @@ const Home = () => {
     return <div className="page-loading">Loading...</div>;
   }
 
-  if (!user) {
-    return <Landing />;
-  }
-
-  return (
-    <Navigate
-      to={user.role === 'police' ? '/police' : '/dashboard'}
-      replace
-    />
-  );
+  return user ? <Navigate to="/police" replace /> : <Landing />;
 };
 
 const AppRoutes = () => {
@@ -40,14 +30,11 @@ const AppRoutes = () => {
       <Route path="/" element={<Home />} />
 
       <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+      <Route path="/check" element={<VehicleLookup />} />
+      <Route path="/check/:registrationNumber" element={<VehicleLookup />} />
 
-      <Route element={<ProtectedRoute allowedRole="police" />}>
+      <Route element={<ProtectedRoute />}>
         <Route path="/police" element={<PoliceDashboard />} />
-      </Route>
-
-      <Route element={<ProtectedRoute allowedRole="user" />}>
-        <Route path="/dashboard" element={<UserDashboard />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

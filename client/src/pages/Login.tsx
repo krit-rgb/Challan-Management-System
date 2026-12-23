@@ -4,7 +4,6 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../context/AuthContext';
 import AuthAside from '../components/AuthAside';
-import api from '../api/axios';
 
 import './Auth.css';
 
@@ -18,12 +17,7 @@ const Login = () => {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return (
-      <Navigate
-        to={user.role === 'police' ? '/police' : '/dashboard'}
-        replace
-      />
-    );
+    return <Navigate to="/police" replace />;
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -34,14 +28,7 @@ const Login = () => {
     try {
       await login(email.trim(), password);
 
-      // Fetching the logged-in user determines the correct destination.
-      const response = await api.get('/auth/me');
-      const loggedInUser = response.data.user;
-
-      navigate(
-        loggedInUser.role === 'police' ? '/police' : '/dashboard',
-        { replace: true }
-      );
+      navigate('/police', { replace: true });
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
@@ -62,9 +49,9 @@ const Login = () => {
         </Link>
 
         <div className="auth-heading">
-          <h1>Welcome back</h1>
+          <h1>Officer sign in</h1>
           <p>
-            Sign in to access your traffic and challan management account.
+            For police officers. Vehicle owners do not need an account.
           </p>
         </div>
 
@@ -113,7 +100,7 @@ const Login = () => {
         </div>
 
         <div className="auth-footer">
-          Don't have an account? <Link to="/register">Register here</Link>
+          Looking for your challans? <Link to="/check">Check by vehicle number</Link>
         </div>
       </div>
     </main>

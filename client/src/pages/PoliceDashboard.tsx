@@ -1,72 +1,38 @@
-import VehicleManagement from '../components/VehicleManagment';
 import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
-  CarFront,
-  AlertTriangle,
+  CheckCircle2,
+  Clock,
   FileText,
   IndianRupee,
   RefreshCw,
 } from 'lucide-react';
-import ViolationManagement from '../components/ViolationManagement';
 import api from '../api/axios';
 import PoliceSidebar from '../components/PoliceSidebar';
 import PoliceHeader from '../components/PoliceHeader';
-import ChallanManagement from '../components/ChallanManagement';
+import {
+  ChallanRecords,
+  IssueChallanForm,
+} from '../components/ChallanManagement';
 import BikeStage from '../components/BikeStage';
+import { formatAmount, totalFine, type OfficerChallan } from '../lib/challans';
 import './PoliceDashboard.css';
 
-interface Vehicle {
-  _id: string;
-  registrationNumber: string;
-  vehicleType: string;
-  make: string;
-  model: string;
-}
-
-interface Violation {
-  _id: string;
-  violationType: string;
-  location: string;
-  violationDate: string;
-  status: string;
-  vehicle?: Vehicle;
-}
-
-interface Challan {
-  _id: string;
-  challanNumber: string;
-  fineAmount: number;
-  paymentStatus: string;
-  issuedAt: string;
-  vehicle?: Vehicle;
-}
-
 const PoliceDashboard = () => {
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [violations, setViolations] = useState<Violation[]>([]);
-  const [challans, setChallans] = useState<Challan[]>([]);
+  const [challans, setChallans] = useState<OfficerChallan[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [activeSection, setActiveSection] = useState('overview');
 
+  // Later refreshes keep the current records on screen while they load.
   const fetchDashboardData = async () => {
-    setLoading(true);
     setError('');
 
     try {
-      const [vehicleResponse, violationResponse, challanResponse] =
-        await Promise.all([
-          api.get('/vehicles'),
-          api.get('/violations'),
-          api.get('/challans'),
-        ]);
-
-      setVehicles(vehicleResponse.data.vehicles || []);
-      setViolations(violationResponse.data.violations || []);
-      setChallans(challanResponse.data.challans || []);
+      const response = await api.get('/challans');
+      setChallans(response.data.challans || []);
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
@@ -83,7 +49,7 @@ const PoliceDashboard = () => {
 
   // Keep the sidebar in step with the section currently on screen.
   useEffect(() => {
-    const sections = ['overview', 'vehicles', 'violations', 'challans']
+    const sections = ['overview', 'issue', 'challans']
       .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => element !== null);
 
@@ -109,26 +75,9 @@ const PoliceDashboard = () => {
   };
 
 
-  const formatAmount = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const pendingChallans = challans.filter(
+  const pendingCount = challans.filter(
     (challan) => challan.paymentStatus === 'pending'
-  );
-
-  const awaitingChallan = violations.filter(
-    (violation) => violation.status === 'pending'
   ).length;
-
-  const pendingAmount = pendingChallans.reduce(
-    (total, challan) => total + challan.fineAmount,
-    0
-  );
 
   return (
     <div className="police-layout">
@@ -141,7 +90,7 @@ const PoliceDashboard = () => {
         <div className="police-content">
           <PoliceHeader
             title="Police Dashboard"
-            description="Overview of vehicles, violations and challan records."
+            description="Issue challans and follow their payment."
           />
 
           {error && (
@@ -158,7 +107,7 @@ const PoliceDashboard = () => {
             <div className="dashboard-section-heading">
               <div>
                 <h2>Overview</h2>
-                <p>Summary of traffic management records</p>
+                <p>Summary of challan records</p>
               </div>
 
               <button
@@ -181,20 +130,20 @@ const PoliceDashboard = () => {
                 <div className="overview-banner-glow" aria-hidden="true" />
 
                 <div className="overview-banner-copy">
-                  <p className="mono">Waiting for a challan</p>
+                  <p className="mono">Awaiting payment</p>
                   <div className="overview-count">
-                    <strong>{awaitingChallan}</strong>
+                    <strong>{pendingCount}</strong>
                     <span>
-                      {awaitingChallan === 1 ? 'violation has' : 'violations have'}{' '}
-                      no challan yet
+                      {pendingCount === 1 ? 'challan is' : 'challans are'}{' '}
+                      still unpaid
                     </span>
                   </div>
                   <button
                     type="button"
                     className="btn btn-signal btn-sm"
-                    onClick={() => navigateToSection('challans')}
+                    onClick={() => navigateToSection('issue')}
                   >
-                    Go to challans <ArrowUpRight size={18} />
+                    Issue a challan <ArrowUpRight size={18} />
                   </button>
                 </div>
 
@@ -207,26 +156,6 @@ const PoliceDashboard = () => {
                 <div className="stat-card">
                   <div className="stat-card-top">
                     <span className="stat-icon blue">
-                      <CarFront size={21} />
-                    </span>
-                  </div>
-                  <div className="stat-label">Registered Vehicles</div>
-                  <div className="stat-value">{vehicles.length}</div>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-card-top">
-                    <span className="stat-icon orange">
-                      <AlertTriangle size={21} />
-                    </span>
-                  </div>
-                  <div className="stat-label">Total Violations</div>
-                  <div className="stat-value">{violations.length}</div>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-card-top">
-                    <span className="stat-icon green">
                       <FileText size={21} />
                     </span>
                   </div>
@@ -236,56 +165,59 @@ const PoliceDashboard = () => {
 
                 <div className="stat-card">
                   <div className="stat-card-top">
+                    <span className="stat-icon orange">
+                      <Clock size={21} />
+                    </span>
+                  </div>
+                  <div className="stat-label">Pending Challans</div>
+                  <div className="stat-value">{pendingCount}</div>
+                </div>
+
+                <div className="stat-card">
+                  <div className="stat-card-top">
+                    <span className="stat-icon green">
+                      <CheckCircle2 size={21} />
+                    </span>
+                  </div>
+                  <div className="stat-label">Fines Collected</div>
+                  <div className="stat-value">{formatAmount(totalFine(challans, 'paid'))}</div>
+                </div>
+
+                <div className="stat-card">
+                  <div className="stat-card-top">
                     <span className="stat-icon red">
                       <IndianRupee size={21} />
                     </span>
                   </div>
                   <div className="stat-label">Pending Fine Amount</div>
-                  <div className="stat-value">
-                    {formatAmount(pendingAmount)}
-                  </div>
+                  <div className="stat-value">{formatAmount(totalFine(challans, 'pending'))}</div>
                 </div>
               </div>
               </>
             )}
           </section>
 
-    <section
-  id="vehicles"
-  className="dashboard-section"
->
-  <div className="dashboard-section-heading">
-    <div>
-      <h2>Vehicle Management</h2>
-      <p>Register and manage vehicle records</p>
-    </div>
-  </div>
+          <section id="issue" className="dashboard-section">
+            <div className="dashboard-section-heading">
+              <div>
+                <h2>New Challan</h2>
+                <p>Fill this in at the roadside</p>
+              </div>
+            </div>
 
-  <VehicleManagement
-    onVehicleCreated={fetchDashboardData}
-  />
-</section>
-            <section id="violations" className="dashboard-section">
-  <div className="dashboard-section-heading">
-    <div>
-      <h2>Violation Management</h2>
-      <p>Record and manage traffic violations</p>
-    </div>
-  </div>
-
-  <ViolationManagement onViolationCreated={fetchDashboardData} />
-</section>
+            <IssueChallanForm onIssued={fetchDashboardData} />
+          </section>
 
           <section id="challans" className="dashboard-section">
-  <div className="dashboard-section-heading">
-    <div>
-      <h2>Challan Management</h2>
-      <p>Issue challans and manage payment records</p>
-    </div>
-  </div>
+            <div className="dashboard-section-heading">
+              <div>
+                <h2>All Challans</h2>
+                <p>Search records and update payments</p>
+              </div>
+            </div>
 
-  <ChallanManagement onChallanCreated={fetchDashboardData} />
-</section>
+            <ChallanRecords challans={challans} onPaid={fetchDashboardData} />
+          </section>
 
         </div>
       </main>

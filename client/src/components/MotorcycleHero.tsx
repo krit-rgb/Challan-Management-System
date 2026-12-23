@@ -11,6 +11,8 @@ import {
   loadBikeFrames,
   paintBike,
 } from '../lib/bikeFrames';
+import CarHero, { type CarHeroHandle } from './CarHero';
+import LookupForm from './LookupForm';
 import './MotorcycleHero.css';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -25,6 +27,7 @@ const leave = { autoAlpha: 0, y: -36, filter: 'blur(6px)' };
 export default function MotorcycleHero() {
   const sectionRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const carRef = useRef<CarHeroHandle | null>(null);
 
   useGSAP(
     () => {
@@ -33,7 +36,9 @@ export default function MotorcycleHero() {
       if (!section || !canvas) return;
 
       const { frames, firstFrame } = loadBikeFrames();
-      const state = { progress: 0 };
+      // Each vehicle makes one full turn in its own chapter. `overall` is the whole timeline.
+      const state = { progress: 0, car: 0, overall: 0, swap: 0 };
+      const carEl = section.querySelector<HTMLElement>('.hero-car');
       let disposed = false;
 
       const angleEl = section.querySelector<HTMLElement>('[data-angle]');
@@ -50,13 +55,27 @@ export default function MotorcycleHero() {
 
         const compact = cw < 760;
         const width = compact
-          ? Math.min(cw * 1.02, ch * 0.5 * FRAME_ASPECT)
+          ? Math.min(cw * 1.02, ch * 0.4 * FRAME_ASPECT)
           : Math.min(cw * 0.52, ch * 0.66 * FRAME_ASPECT, 860);
         const drawH = width / FRAME_ASPECT;
 
         // Stand the bike on the road strip: its contact shadow sits at the ground line.
         const ground = ch * (compact ? 0.86 : 0.855);
         const cy = (ground - drawH * GROUND + drawH / 2) / ch;
+
+        // The car frames are 16:9 and the car fills about half of each. Its centre sits at
+        // 0.48 of the frame and its wheels at 0.82 of the frame height.
+        if (carEl) {
+          const carW = compact
+            ? cw * 1.3
+            : Math.min(cw * 0.66, ch * 0.8 * (16 / 9), 1300);
+          const carH = carW * (9 / 16);
+          carEl.style.width = `${carW}px`;
+          carEl.style.left = `${cw * (compact ? 0.5 : 0.69) - carW * 0.48}px`;
+          // Wheels land between 0.77 and 0.86 of the frame height depending on the angle.
+          // Line the average up with the bike's tyres, a little above the shared ground line.
+          carEl.style.top = `${ch * (compact ? 0.82 : 0.795) - carH * 0.81}px`;
+        }
 
         paintBike(canvas, frames, {
           cx: compact ? 0.5 : 0.69,
@@ -65,9 +84,35 @@ export default function MotorcycleHero() {
           position: state.progress * (FRAME_COUNT - 1),
         });
 
-        const chapter = state.progress < 0.33 ? 0 : state.progress < 0.68 ? 1 : 2;
+        // The bike fades and slides left as the car takes over.
+        // Match and move: both vehicles share one ground line, scale and three-quarter
+        // pose, and travel as a single motion. The bike drives off left as the car arrives
+        // from the right, with a little motion blur at the fastest point.
+        const swap = state.swap;
+        const travel = cw * 0.85;
+        const ease = (t: number) => {
+          const c = Math.min(1, Math.max(0, t));
+          return c * c * (3 - 2 * c);
+        };
+        const blur = Math.sin(Math.PI * swap) * 8;
+        const blurValue = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : 'none';
+
+        canvas.style.opacity = String(1 - ease((swap - 0.2) / 0.5));
+        canvas.style.transform = `translateX(${-swap * travel}px)`;
+        canvas.style.filter = blurValue;
+        canvas.style.visibility = swap >= 1 ? 'hidden' : 'visible';
+
+        if (carEl) {
+          carEl.style.opacity = String(ease((swap - 0.3) / 0.5));
+          carEl.style.transform = `translateX(${(1 - swap) * travel}px)`;
+          carEl.style.filter = blurValue;
+          carEl.style.visibility = swap > 0 ? 'visible' : 'hidden';
+        }
+
+        const chapter = state.overall < 0.3 ? 0 : state.overall < 0.7 ? 1 : 2;
+        const turn = chapter === 0 ? state.progress : state.car;
         if (angleEl) {
-          angleEl.textContent = `${String(Math.round(state.progress * 360)).padStart(3, '0')}°`;
+          angleEl.textContent = `${String(Math.round(turn * 360)).padStart(3, '0')}°`;
         }
         if (chapter !== lastChapter) {
           lastChapter = chapter;
@@ -91,21 +136,40 @@ export default function MotorcycleHero() {
           scrollTrigger: {
             trigger: section,
             start: 'top top',
-            end: '+=320%',
+            end: '+=220%',
             pin: true,
-            scrub: 0.45,
+            scrub: 0.3,
             anticipatePin: 1,
           },
         });
 
+        const showCar = () => carRef.current?.setProgress(state.car);
+
         timeline
-          .to(state, { progress: 1, duration: 1, onUpdate: render }, 0)
+          // Chapter 01: the bike makes its full turn.
+          .to(state, { progress: 1, duration: 0.27, onUpdate: render }, 0)
+          // Hand over, bike out and car in as one move.
+          .to(state, { swap: 1, duration: 0.14, ease: 'power2.inOut', onUpdate: render }, 0.27)
+          // Chapter 02: the car makes its full turn. Chapter 03 holds it until the truck exists.
+          .to(
+            state,
+            {
+              car: 1,
+              duration: 0.28,
+              onUpdate: () => {
+                showCar();
+                render();
+              },
+            },
+            0.41,
+          )
+          .to(state, { overall: 1, duration: 1, onUpdate: render }, 0)
           .fromTo('.hero-ghost', { xPercent: 8 }, { xPercent: -8, duration: 1 }, 0)
           .fromTo('.hero-dashes', { xPercent: 0 }, { xPercent: -50, duration: 1 }, 0)
-          .to(one, { ...leave, duration: 0.07 }, 0.25)
-          .to(two, { ...shown, duration: 0.07 }, 0.36)
-          .to(two, { ...leave, duration: 0.07 }, 0.61)
-          .to(three, { ...shown, duration: 0.07 }, 0.72)
+          .to(one, { ...leave, duration: 0.07 }, 0.2)
+          .to(two, { ...shown, duration: 0.07 }, 0.34)
+          .to(two, { ...leave, duration: 0.07 }, 0.62)
+          .to(three, { ...shown, duration: 0.07 }, 0.74)
           .to('.hero-scroll', { autoAlpha: 0, duration: 0.05 }, 0.04);
 
         window.addEventListener('resize', render);
@@ -157,16 +221,11 @@ export default function MotorcycleHero() {
             <em>On record.</em>
           </h1>
           <p className="hero-lede hero-rise" style={{ '--i': 2 } as CSSProperties}>
-            Register vehicles, record violations and issue challans in one
-            place, with separate portals for officers and owners.
+            Stopped on the road? Enter your vehicle number to see every paid
+            and unpaid challan. No account needed.
           </p>
           <div className="hero-actions hero-rise" style={{ '--i': 3 } as CSSProperties}>
-            <Link className="btn btn-ink" to="/login">
-              Officer sign in <ArrowUpRight size={18} />
-            </Link>
-            <Link className="btn btn-ghost" to="/register">
-              Owner registration
-            </Link>
+            <LookupForm />
           </div>
         </div>
 
@@ -176,13 +235,13 @@ export default function MotorcycleHero() {
             02 · Issue
           </p>
           <h2>
-            Turn a violation
+            One stop,
             <br />
-            into a <em>challan.</em>
+            one <em>challan.</em>
           </h2>
           <p className="hero-lede">
-            Set the fine and the due date. Every challan stays linked to the
-            vehicle and the violation it came from.
+            The officer enters the vehicle number, the violation and the fine.
+            The challan is filed under that number straight away.
           </p>
         </div>
 
@@ -197,12 +256,12 @@ export default function MotorcycleHero() {
             it&rsquo;s <em>cleared.</em>
           </h2>
           <p className="hero-lede">
-            Pending and paid challans stay visible to officers and owners,
-            with the total pending fine always in view.
+            Pending and paid challans stay on the vehicle&rsquo;s record,
+            with the amount due always in view.
           </p>
           <div className="hero-actions">
-            <Link className="btn btn-ink" to="/login">
-              Open the portal <ArrowUpRight size={18} />
+            <Link className="btn btn-ink" to="/check">
+              Check a vehicle <ArrowUpRight size={18} />
             </Link>
           </div>
         </div>
@@ -211,6 +270,14 @@ export default function MotorcycleHero() {
       <div className="hero-road" aria-hidden="true">
         <div className="hero-dashes" />
       </div>
+
+      <CarHero
+        className="hero-car"
+        scroll={false}
+        controlRef={carRef}
+        preloadDelay={1500}
+        label="A car turning through a full rotation as you scroll"
+      />
 
       <canvas
         ref={canvasRef}

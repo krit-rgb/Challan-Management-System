@@ -5,37 +5,29 @@
 
 The Traffic Violation & Challan Management System is a web-based application designed to manage vehicle records, traffic violations and challan information.
 
-The system provides separate interfaces for police officers and vehicle owners. Police officers can manage vehicle registrations, record traffic violations, generate challans and update payment records. Vehicle owners can view information related to their own vehicles, violations and challans.
+Police officers issue a challan directly against a vehicle number when they stop someone on the road. Anyone can then enter a vehicle number to see its paid and unpaid challans, without creating an account.
 
-The application uses role-based authentication and MongoDB to maintain and retrieve records.
+The application uses role-based authentication for officers and MongoDB to maintain and retrieve records.
 
 ## Features
 
 ### Police Portal
 - Secure police officer login.
-- View registered vehicles.
-- Register vehicles against vehicle owners.
-- Record traffic violations.
-- View violation records.
-- Generate challans against recorded violations.
-- Set fine amounts and due dates.
+- Issue a challan in one form: vehicle number, driver details, violation, location, fine and due date.
+- Search challan records by vehicle number.
 - Update challan payment status.
 - View dashboard statistics.
 
-### Vehicle Owner Portal
-- User registration and login.
-- View registered vehicles associated with their account.
-- View personal traffic violation history.
-- View challan records.
-- Check pending and paid challans.
-- View total pending fine amount.
+### Challan Lookup (public)
+- Enter a vehicle number; no registration or sign-in.
+- View the history of paid and unpaid challans.
+- View the total amount due.
+- Driver and officer details are never returned.
 
 ### Authentication and Security
 - Password hashing using bcrypt.
 - JWT-based authentication.
-- Role-based access control.
-- Protected application routes.
-- Backend filtering of user-specific records.
+- Protected officer routes.
 - Controlled creation of police accounts.
 
 ## Technology Stack
@@ -66,10 +58,10 @@ The application uses role-based authentication and MongoDB to maintain and retri
 
 ## Interface and 3D Motorcycle
 
-The landing page hero, the sign-in screens and both dashboards use a motorcycle modelled and rendered in Blender (`blender/traffic_violation_hero_working1.blend`). It is a 120-frame turntable stored as transparent WebP images in `client/public/bike-sequence/`, and is drawn on a canvas:
+The landing page hero, the sign-in screen and the police dashboard use a motorcycle modelled and rendered in Blender (`blender/traffic_violation_hero_working1.blend`). It is a 120-frame turntable stored as transparent WebP images in `client/public/bike-sequence/`, and is drawn on a canvas:
 
 - **Landing page:** the bike turns as you scroll (GSAP ScrollTrigger).
-- **Sign in, register and dashboards:** the bike idles in a slow loop. Drag it, or use the left and right arrow keys, to turn it.
+- **Sign in and police dashboard:** the bike idles in a slow loop. Drag it, or use the left and right arrow keys, to turn it.
 - **Reduced motion:** with `prefers-reduced-motion` the hero does not pin or scrub.
 
 To regenerate the frames after changing the Blender scene, see the usage notes at the top of `blender/tools/render_bike_frames.py` and `blender/tools/crop_bike_frames.py`.
@@ -141,6 +133,16 @@ npm run dev
 
 Open the local Vite URL displayed in the terminal.
 
+### Upgrading an existing database
+
+If the database holds challans from the earlier vehicle and violation workflow, run this once from the server directory before using the new version:
+
+```bash
+npm run migrate
+```
+
+It copies the vehicle and violation details onto each challan and drops the old indexes. Without it, issuing new challans fails with a duplicate key error. Back up the database first.
+
 ### 7. Create a police account
 
 Configure the POLICE_NAME, POLICE_EMAIL and POLICE_PASSWORD variables in the backend environment file.
@@ -157,44 +159,24 @@ npm run create:police
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | /api/auth/register | Register a vehicle owner |
-| POST | /api/auth/login | Login |
+| POST | /api/auth/login | Officer login |
 | GET | /api/auth/me | Get authenticated user |
 | GET | /api/auth/police-check | Check police access |
-
-### Vehicles
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | /api/vehicles | Register vehicle (police) |
-| GET | /api/vehicles | Retrieve accessible vehicles |
-
-### Violations
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | /api/violations | Record violation (police) |
-| GET | /api/violations | Retrieve accessible violations |
 
 ### Challans
 
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | /api/challans | Generate challan (police) |
-| GET | /api/challans | Retrieve accessible challans |
+| GET | /api/challans/lookup/:registrationNumber | Challan history  |
+| POST | /api/challans | Issue a challan (police) |
+| GET | /api/challans | Retrieve all challans (police) |
 | PATCH | /api/challans/:id/pay | Update payment status (police) |
-
-### Users
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | /api/users | Retrieve vehicle owners (police) |
 
 ## Important Notes
 
-- Public registration creates normal vehicle-owner accounts only.
+- History is shown to anyone holding a phone number recorded on any challan of that vehicle.
+- A vehicle with no mobile number on record cannot be looked up.
 - Police accounts are created through a controlled backend script.
-- Vehicle owners can access only records associated with their accounts.
 - Challan payment status is manually updated in the current implementation.
 - No actual payment gateway is integrated.
 - Traffic violations are recorded by authorised police officers; automatic AI-based violation detection is not implemented.
@@ -210,4 +192,4 @@ npm run create:police
 
 ## Project Status
 
-Core authentication, vehicle management, violation management, challan management and role-specific dashboards have been implemented.
+Core authentication, challan issuing, public challan lookup and the police dashboard have been implemented.

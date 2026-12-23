@@ -1,102 +1,60 @@
+import {
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type InputHTMLAttributes,
+} from 'react';
+import { Search } from 'lucide-react';
 
-import { useEffect, useState } from 'react';
 import api from '../api/axios';
+import {
+  formatAmount,
+  formatDate,
+  normalizeRegistration,
+  violationLabel,
+  violationOptions,
+  type OfficerChallan,
+} from '../lib/challans';
 
-interface Vehicle {
-  _id: string;
-  registrationNumber: string;
-  make: string;
-  model: string;
-}
+/** A Date as the local time string that date and datetime-local inputs expect. */
+const toLocalInput = (date: Date) =>
+  new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
 
-interface Violation {
-  _id: string;
-  vehicle: Vehicle | string;
-  violationType: string;
-  location: string;
-  violationDate: string;
-  status: 'pending' | 'challan_issued';
-}
+const emptyForm = () => ({
+  registrationNumber: '',
+  vehicleType: 'motorcycle',
+  driverName: '',
+  driverPhone: '',
+  licenseNumber: '',
+  violationType: 'over_speeding',
+  location: '',
+  violationDate: toLocalInput(new Date()),
+  fineAmount: '',
+  dueDate: '',
+  description: '',
+});
 
-interface Challan {
-  _id: string;
-  challanNumber: string;
-  violation: Violation | string;
-  vehicle: Vehicle | string;
-  fineAmount: number;
-  paymentStatus: 'pending' | 'paid';
-  issuedAt: string;
-  dueDate?: string;
-  paidAt?: string;
-}
-
-interface ChallanManagementProps {
-  onChallanCreated: () => void;
-}
-
-const formatViolation = (value: string) =>
-  value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
-
-const ChallanManagement = ({
-  onChallanCreated,
-}: ChallanManagementProps) => {
-  const [violations, setViolations] = useState<Violation[]>([]);
-  const [challans, setChallans] = useState<Challan[]>([]);
-  const [loading, setLoading] = useState(true);
+export const IssueChallanForm = ({
+  onIssued,
+}: {
+  onIssued: () => void;
+}) => {
+  const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
-  const [payingId, setPayingId] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [form, setForm] = useState({
-    violation: '',
-    fineAmount: '',
-    dueDate: '',
-  });
-
-  const fetchData = async () => {
-    try {
-      setError('');
-
-      const [violationResponse, challanResponse] = await Promise.all([
-        api.get('/violations'),
-        api.get('/challans'),
-      ]);
-
-      setViolations(violationResponse.data.violations || []);
-      setChallans(challanResponse.data.challans || []);
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-        'Unable to load challan records.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: ChangeEvent<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >
   ) => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const getVehicleNumber = (vehicle: Vehicle | string) => {
-    if (typeof vehicle === 'string') return 'Vehicle unavailable';
-    return vehicle.registrationNumber;
-  };
-
-  const getViolationDetails = (violation: Violation | string) => {
-    if (typeof violation === 'string') return 'Violation details unavailable';
-
-    return `${formatViolation(violation.violationType)} — ${violation.location}`;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
     setError('');
@@ -104,24 +62,20 @@ const ChallanManagement = ({
     setSubmitting(true);
 
     try {
-      await api.post('/challans', {
-        violation: form.violation,
+      const response = await api.post('/challans', {
+        ...form,
         fineAmount: Number(form.fineAmount),
-        ...(form.dueDate
-          ? { dueDate: new Date(form.dueDate).toISOString() }
-          : {}),
+        violationDate: new Date(form.violationDate).toISOString(),
+        // A challan stays payable until the end of its due date.
+        dueDate: form.dueDate
+          ? new Date(`${form.dueDate}T23:59:59`).toISOString()
+          : undefined,
       });
 
-      setSuccess('Challan issued successfully.');
-
-      setForm({
-        violation: '',
-        fineAmount: '',
-        dueDate: '',
-      });
-
-      await fetchData();
-      onChallanCreated();
+      const { challanNumber, registrationNumber } = response.data.challan;
+      setSuccess(`Challan ${challanNumber} issued to ${registrationNumber}.`);
+      setForm(emptyForm());
+      onIssued();
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
@@ -132,24 +86,147 @@ const ChallanManagement = ({
     }
   };
 
-  const handleMarkPaid = async (challanId: string) => {
-    const confirmed = window.confirm(
-      'Are you sure you want to mark this challan as paid?'
-    );
+  const input = (
+    name: keyof ReturnType<typeof emptyForm>,
+    label: string,
+    props: InputHTMLAttributes<HTMLInputElement> = {}
+  ) => (
+    <div className="management-field">
+      <label htmlFor={`challan-${name}`}>{label}</label>
+      <input
+        id={`challan-${name}`}
+        name={name}
+        value={form[name]}
+        onChange={handleChange}
+        {...props}
+      />
+    </div>
+  );
 
-    if (!confirmed) return;
+  return (
+    <div className="management-form-card">
+      <div className="management-card-heading">
+        <h3>Issue a Challan</h3>
+        <p>Enter the details of the vehicle and driver you have stopped.</p>
+      </div>
+
+      <form onSubmit={handleSubmit}>
+        <div className="management-form-grid">
+          {input('registrationNumber', 'Vehicle Number', {
+            placeholder: 'e.g. PB10AB1234',
+            autoCapitalize: 'characters',
+            maxLength: 16,
+            required: true,
+          })}
+
+          <div className="management-field">
+            <label htmlFor="challan-vehicleType">Vehicle Type</label>
+            <select
+              id="challan-vehicleType"
+              name="vehicleType"
+              value={form.vehicleType}
+              onChange={handleChange}
+            >
+              <option value="motorcycle">Motorcycle</option>
+              <option value="scooter">Scooter</option>
+              <option value="car">Car</option>
+              <option value="truck">Truck</option>
+              <option value="bus">Bus</option>
+              <option value="auto">Auto</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          {input('driverName', "Driver's Name", { maxLength: 100, required: true })}
+          {input('driverPhone', 'Mobile Number', {
+            type: 'tel',
+            maxLength: 20,
+            required: true,
+          })}
+          {input('licenseNumber', 'Licence Number (Optional)', { maxLength: 30 })}
+
+          <div className="management-field">
+            <label htmlFor="challan-violationType">Violation</label>
+            <select
+              id="challan-violationType"
+              name="violationType"
+              value={form.violationType}
+              onChange={handleChange}
+            >
+              {violationOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {input('location', 'Location', { maxLength: 200, required: true })}
+          {input('violationDate', 'Date and Time', {
+            type: 'datetime-local',
+            required: true,
+          })}
+          {input('fineAmount', 'Fine Amount (₹)', {
+            type: 'number',
+            min: 1,
+            step: 1,
+            required: true,
+          })}
+          {input('dueDate', 'Due Date (Optional)', {
+            type: 'date',
+            min: toLocalInput(new Date()).slice(0, 10),
+          })}
+
+          <div className="management-field management-field-full">
+            <label htmlFor="challan-description">Notes (Optional)</label>
+            <textarea
+              id="challan-description"
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+              rows={3}
+              maxLength={1000}
+            />
+          </div>
+        </div>
+
+        {error && <div className="management-message error" role="alert">{error}</div>}
+        {success && <div className="management-message success" role="status">{success}</div>}
+
+        <button
+          type="submit"
+          className="management-submit-button"
+          disabled={submitting}
+        >
+          {submitting ? 'Issuing...' : 'Issue Challan'}
+        </button>
+      </form>
+    </div>
+  );
+};
+
+export const ChallanRecords = ({
+  challans,
+  onPaid,
+}: {
+  challans: OfficerChallan[];
+  onPaid: () => void;
+}) => {
+  const [search, setSearch] = useState('');
+  const [payingId, setPayingId] = useState('');
+  const [error, setError] = useState('');
+
+  const handleMarkPaid = async (challanId: string) => {
+    if (!window.confirm('Are you sure you want to mark this challan as paid?')) {
+      return;
+    }
 
     setError('');
-    setSuccess('');
     setPayingId(challanId);
 
     try {
       await api.patch(`/challans/${challanId}/pay`);
-
-      setSuccess('Challan payment status updated successfully.');
-
-      await fetchData();
-      onChallanCreated();
+      onPaid();
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
@@ -160,105 +237,37 @@ const ChallanManagement = ({
     }
   };
 
-  const pendingViolations = violations.filter(
-    (violation) => violation.status === 'pending'
+  const query = normalizeRegistration(search);
+  const matches = challans.filter((challan) =>
+    (challan.registrationNumber ?? '').includes(query)
   );
-
-  if (loading) {
-    return <div className="management-loading">Loading challan records...</div>;
-  }
 
   return (
     <div className="challan-management">
-      <div className="management-form-card">
-        <div className="management-card-heading">
-          <h3>Issue a Challan</h3>
-          <p>Select a pending violation and enter its fine amount.</p>
-        </div>
-
-        <form onSubmit={handleSubmit}>
-          <div className="management-form-grid">
-            <div className="management-field">
-              <label htmlFor="challan-violation">Pending Violation</label>
-
-              <select
-                id="challan-violation"
-                name="violation"
-                value={form.violation}
-                onChange={handleChange}
-                required
-              >
-                <option value="">Select a violation</option>
-
-                {pendingViolations.map((violation) => (
-                  <option key={violation._id} value={violation._id}>
-                    {getVehicleNumber(violation.vehicle)} —{' '}
-                    {formatViolation(violation.violationType)} —{' '}
-                    {violation.location}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="management-field">
-              <label htmlFor="challan-fine">Fine Amount (₹)</label>
-
-              <input
-                id="challan-fine"
-                type="number"
-                name="fineAmount"
-                min="1"
-                step="1"
-                placeholder="Enter fine amount"
-                value={form.fineAmount}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="management-field">
-              <label htmlFor="challan-due-date">
-                Due Date (Optional)
-              </label>
-
-              <input
-                id="challan-due-date"
-                type="date"
-                name="dueDate"
-                value={form.dueDate}
-                onChange={handleChange}
-              />
-            </div>
-          </div>
-
-          {error && <div className="management-message error">{error}</div>}
-          {success && <div className="management-message success">{success}</div>}
-
-          <button
-            type="submit"
-            className="management-submit-button"
-            disabled={submitting || pendingViolations.length === 0}
-          >
-            {submitting ? 'Issuing...' : 'Issue Challan'}
-          </button>
-
-          {pendingViolations.length === 0 && (
-            <p className="management-hint">
-              There are no pending violations available for challan generation.
-            </p>
-          )}
-        </form>
+      <div className="vehicle-search">
+        <Search size={17} />
+        <input
+          type="text"
+          aria-label="Search by vehicle number"
+          placeholder="Search by vehicle number..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
       </div>
 
       <div className="management-list-card">
         <div className="management-card-heading">
           <h3>Challan Records</h3>
-          <p>{challans.length} challan record(s) found</p>
+          <p>{matches.length} challan record(s) found</p>
         </div>
 
-        {challans.length === 0 ? (
+        {error && <div className="management-message error" role="alert">{error}</div>}
+
+        {matches.length === 0 ? (
           <div className="management-empty">
-            No challans have been issued yet.
+            {challans.length
+              ? 'No challans match that vehicle number.'
+              : 'No challans have been issued yet.'}
           </div>
         ) : (
           <div className="management-table-wrapper">
@@ -267,6 +276,7 @@ const ChallanManagement = ({
                 <tr>
                   <th>Challan Number</th>
                   <th>Vehicle</th>
+                  <th>Driver</th>
                   <th>Violation</th>
                   <th>Fine</th>
                   <th>Issued On</th>
@@ -277,24 +287,19 @@ const ChallanManagement = ({
               </thead>
 
               <tbody>
-                {challans.map((challan) => (
+                {matches.map((challan) => (
                   <tr key={challan._id}>
                     <td>{challan.challanNumber}</td>
                     <td>
-                      <span className="plate">
-                        {getVehicleNumber(challan.vehicle)}
-                      </span>
+                      <span className="plate">{challan.registrationNumber}</span>
                     </td>
-                    <td>{getViolationDetails(challan.violation)}</td>
-                    <td>₹{challan.fineAmount.toLocaleString('en-IN')}</td>
+                    <td>{challan.driverName}</td>
                     <td>
-                      {new Date(challan.issuedAt).toLocaleDateString('en-IN')}
+                      {violationLabel(challan.violationType)} — {challan.location}
                     </td>
-                    <td>
-                      {challan.dueDate
-                        ? new Date(challan.dueDate).toLocaleDateString('en-IN')
-                        : '—'}
-                    </td>
+                    <td>{formatAmount(challan.fineAmount)}</td>
+                    <td>{formatDate(challan.issuedAt)}</td>
+                    <td>{formatDate(challan.dueDate)}</td>
                     <td>
                       <span
                         className={`management-status ${
@@ -314,9 +319,7 @@ const ChallanManagement = ({
                           onClick={() => handleMarkPaid(challan._id)}
                           disabled={payingId === challan._id}
                         >
-                          {payingId === challan._id
-                            ? 'Updating...'
-                            : 'Mark Paid'}
+                          {payingId === challan._id ? 'Updating...' : 'Mark Paid'}
                         </button>
                       ) : (
                         <span className="paid-label">Completed</span>
@@ -332,5 +335,3 @@ const ChallanManagement = ({
     </div>
   );
 };
-
-export default ChallanManagement;

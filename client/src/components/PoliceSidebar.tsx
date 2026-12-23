@@ -1,8 +1,7 @@
 
 import {
   LayoutDashboard,
-  CarFront,
-  AlertTriangle,
+  FilePlus2,
   FileText,
   LogOut,
   ShieldCheck,
@@ -23,8 +22,7 @@ const PoliceSidebar = ({
 
   const navigation = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'vehicles', label: 'Vehicles', icon: CarFront },
-    { id: 'violations', label: 'Violations', icon: AlertTriangle },
+    { id: 'issue', label: 'New Challan', icon: FilePlus2 },
     { id: 'challans', label: 'Challans', icon: FileText },
   ];
 

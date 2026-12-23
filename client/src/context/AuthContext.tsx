@@ -14,7 +14,7 @@ export interface User {
   name: string;
   email: string;
   phone?: string;
-  role: 'police' | 'user';
+  role: 'police';
 }
 
 interface AuthContextType {
@@ -22,12 +22,6 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    name: string,
-    email: string,
-    password: string,
-    phone?: string
-  ) => Promise<void>;
   logout: () => void;
 }
 
@@ -69,7 +63,14 @@ export const AuthProvider = ({
 
       try {
         const response = await api.get('/auth/me');
-        setUser(normalizeUser(response.data.user));
+        const restored = normalizeUser(response.data.user);
+
+        // Drop sessions left over from the old vehicle-owner accounts.
+        if (restored.role !== 'police') {
+          throw new Error('Not an officer session');
+        }
+
+        setUser(restored);
         setToken(savedToken);
       } catch {
         localStorage.removeItem('token');
@@ -96,26 +97,6 @@ export const AuthProvider = ({
     setUser(normalizeUser(loggedInUser));
   };
 
-  const register = async (
-    name: string,
-    email: string,
-    password: string,
-    phone?: string
-  ) => {
-    const response = await api.post('/auth/register', {
-      name,
-      email,
-      password,
-      phone,
-    });
-
-    const { token: newToken, user: registeredUser } = response.data;
-
-    localStorage.setItem('token', newToken);
-    setToken(newToken);
-    setUser(normalizeUser(registeredUser));
-  };
-
   const logout = () => {
     localStorage.removeItem('token');
     setToken(null);
@@ -129,7 +110,6 @@ export const AuthProvider = ({
         token,
         loading,
         login,
-        register,
         logout,
       }}
     >

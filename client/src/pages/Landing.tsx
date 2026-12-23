@@ -1,6 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   BadgeCheck,
   Check,
@@ -12,46 +14,48 @@ import {
 
 import MotorcycleHero from '../components/MotorcycleHero';
 import BikeStage from '../components/BikeStage';
+import CarStage from '../components/CarStage';
 import BrandMark from '../components/BrandMark';
+import LookupForm from '../components/LookupForm';
 import './Landing.css';
 
 const PROCESS = [
   {
-    title: 'Register the vehicle',
-    text: 'Officers register each vehicle against its owner, so every record starts from a known registration number.',
+    title: 'Stopped on the road',
+    text: 'The officer notes the vehicle number and the driver\u2019s details. Nothing has to be registered beforehand.',
   },
   {
-    title: 'Record the violation',
-    text: 'Log the type of violation, where it happened and when, against the vehicle involved.',
+    title: 'Challan issued',
+    text: 'Violation, place, time and fine go in one form, filed under the vehicle number.',
   },
   {
-    title: 'Issue the challan',
-    text: 'Set the fine amount and a due date. The violation moves from pending to challan issued.',
+    title: 'Check by number',
+    text: 'Enter the vehicle number and the code sent to your phone to see every challan.',
   },
   {
     title: 'Settle the payment',
-    text: 'Officers mark the challan as paid, and owners see the update on their own dashboard.',
+    text: 'The officer marks the challan as paid, and the vehicle record updates.',
   },
 ];
 
 const OFFICER_POINTS = [
-  'Register vehicles against their owners',
-  'Record and review traffic violations',
-  'Issue challans with a fine and due date',
-  'Update payment status and watch the totals',
+  'Issue a challan in a single form',
+  'Search records by vehicle number',
+  'Update payment status',
+  'Watch pending and collected totals',
 ];
 
 const OWNER_POINTS = [
-  'See every vehicle linked to your account',
-  'Read your full violation history',
-  'Check pending and paid challans',
+  'No registration or sign-in',
+  'Verify with a code on your phone',
+  'See paid and unpaid challans',
   'Know the total fine you still owe',
 ];
 
 const SAFEGUARDS = [
   { icon: Lock, title: 'Hashed passwords', text: 'Passwords are stored with bcrypt, never in plain text.' },
-  { icon: KeyRound, title: 'Token sessions', text: 'Every request is authenticated with a signed JWT.' },
-  { icon: UserRoundCheck, title: 'Role-based access', text: 'Officer and owner routes are separate and enforced.' },
+  { icon: KeyRound, title: 'Token sessions', text: 'Every officer request is authenticated with a signed JWT.' },
+  { icon: UserRoundCheck, title: 'Officer-only actions', text: 'Only officers can issue challans or change payment status.' },
   { icon: ShieldCheck, title: 'Controlled officer accounts', text: 'Officers are created through a backend script, not public sign-up.' },
 ];
 
@@ -66,8 +70,24 @@ const STATUS_LOOP = [
 
 const delay = (index: number) => ({ '--i': index }) as CSSProperties;
 
+type Vehicle = 'bike' | 'car';
+const VEHICLES: Vehicle[] = ['bike', 'car'];
+
 const Landing = () => {
   const rootRef = useRef<HTMLDivElement>(null);
+  const [vehicle, setVehicle] = useState<Vehicle>('bike');
+  // The car's frames are only fetched once someone asks for it.
+  const [carMounted, setCarMounted] = useState(false);
+  const [direction, setDirection] = useState<1 | -1>(1);
+
+  const showVehicle = (step: 1 | -1) => {
+    setDirection(step);
+    setCarMounted(true);
+    setVehicle((current) => {
+      const next = (VEHICLES.indexOf(current) + step + VEHICLES.length) % VEHICLES.length;
+      return VEHICLES[next];
+    });
+  };
 
   // Reveal sections once as they scroll into view.
   useEffect(() => {
@@ -110,8 +130,8 @@ const Landing = () => {
             <Link className="site-nav-signin" to="/login">
               Sign in
             </Link>
-            <Link className="btn btn-ink btn-sm" to="/register">
-              Register
+            <Link className="btn btn-ink btn-sm" to="/check">
+              Check challans
             </Link>
           </div>
         </div>
@@ -168,8 +188,8 @@ const Landing = () => {
               </span>
               <h3>Police portal</h3>
               <p>
-                The working desk: vehicles, violations and challans, with live
-                totals for everything still pending.
+                The working desk: issue challans at the roadside and follow them
+                until they are paid.
               </p>
               <ul>
                 {OFFICER_POINTS.map((point) => (
@@ -188,10 +208,10 @@ const Landing = () => {
               <span className="portal-tag mono">
                 <BadgeCheck size={15} strokeWidth={2} /> For vehicle owners
               </span>
-              <h3>Owner portal</h3>
+              <h3>Challan lookup</h3>
               <p>
-                A clear, read-only view of your own vehicles, violations and
-                challans. Nothing else is visible to you.
+                A read-only history, unlocked by a code sent to the phone on record.
+                Driver and officer details are never shown.
               </p>
               <ul>
                 {OWNER_POINTS.map((point) => (
@@ -202,11 +222,8 @@ const Landing = () => {
                 ))}
               </ul>
               <div className="portal-actions">
-                <Link className="btn btn-ink" to="/register">
-                  Create an account <ArrowUpRight size={18} />
-                </Link>
-                <Link className="btn btn-ghost" to="/login">
-                  Sign in
+                <Link className="btn btn-ink" to="/check">
+                  Check a vehicle <ArrowUpRight size={18} />
                 </Link>
               </div>
             </article>
@@ -214,21 +231,22 @@ const Landing = () => {
         </div>
       </section>
 
-      <section className="section security on-ink" id="security">
+      <section className="section security on-ink" id="security" data-vehicle={vehicle}>
         <div className="security-glow" aria-hidden="true" />
+        <div className="security-glow security-glow-car" aria-hidden="true" />
 
         <div className="section-inner security-inner">
           <div className="security-copy">
             <div data-reveal>
               <p className="mono section-label">( 03 ) Security</p>
               <h2 className="section-title">
-                Your records.
+                Personal details.
                 <br />
-                <span className="accent">Only yours.</span>
+                <span className="accent">Kept private.</span>
               </h2>
               <p className="security-lede">
-                Owners only ever receive the records tied to their own account.
-                The filtering happens on the server, not in the browser.
+                A vehicle lookup returns only the challans. Names, phone and
+                licence numbers are held back by the server.
               </p>
             </div>
 
@@ -245,9 +263,27 @@ const Landing = () => {
             </ul>
           </div>
 
-          <div className="security-stage" data-reveal>
-            <BikeStage speed={10} startFrame={88} scale={1} cy={0.5} shadow="rgba(0, 0, 0, 0.55)" />
-            <p className="mono security-hint">Drag to turn</p>
+          <div className="security-stage" data-reveal data-vehicle={vehicle} style={{ '--dir': direction } as CSSProperties}>
+            <div className="security-slot" data-slot="bike" aria-hidden={vehicle !== 'bike'} inert={vehicle !== 'bike'}>
+              <BikeStage speed={10} startFrame={88} scale={1} cy={0.5} shadow="rgba(0, 0, 0, 0.55)" />
+            </div>
+            {carMounted && (
+              <div className="security-slot" data-slot="car" aria-hidden={vehicle !== 'car'} inert={vehicle !== 'car'}>
+                <CarStage speed={10} startFrame={0} scale={1} cy={0.5} />
+              </div>
+            )}
+
+            <button type="button" className="stage-arrow stage-arrow-prev" onClick={() => showVehicle(-1)} aria-label="Previous vehicle">
+              <ArrowLeft size={20} />
+            </button>
+            <button type="button" className="stage-arrow stage-arrow-next" onClick={() => showVehicle(1)} aria-label="Next vehicle">
+              <ArrowRight size={20} />
+            </button>
+
+            <p className="mono security-hint">
+              <span aria-live="polite">{vehicle === 'bike' ? 'Motorcycle' : 'Car'}</span>
+              {' · '}Drag to turn
+            </p>
           </div>
         </div>
 
@@ -270,12 +306,7 @@ const Landing = () => {
             Clear the <em>record.</em>
           </h2>
           <div className="closing-actions">
-            <Link className="btn btn-ink" to="/login">
-              Sign in <ArrowUpRight size={18} />
-            </Link>
-            <Link className="btn btn-ghost" to="/register">
-              Create an owner account
-            </Link>
+            <LookupForm />
           </div>
         </div>
       </section>

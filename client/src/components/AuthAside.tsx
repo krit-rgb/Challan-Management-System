@@ -16,7 +16,7 @@ const AuthAside = () => (
     </div>
 
     <div className="auth-aside-copy">
-      <p className="mono">Officer &amp; owner portals</p>
+      <p className="mono">Police portal</p>
       <h2>
         Every rule.
         <br />

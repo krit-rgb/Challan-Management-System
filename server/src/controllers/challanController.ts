@@ -1,88 +1,81 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 
-import Challan from '../models/Challan.js';
-import Violation from '../models/Violation.js';
-import Vehicle from '../models/Vehicle.js';
-import User from '../models/User.js';
+import Challan, {
+  VEHICLE_TYPES,
+  VIOLATION_TYPES,
+} from '../models/Challan.js';
+import { normalizePhone } from '../utils/phone.js';
+import {
+  isValidRegistration,
+  normalizeRegistration,
+} from '../utils/registration.js';
 
-// @desc    Issue a challan for a violation
+const text = (value: unknown): string =>
+  typeof value === 'string' ? value.trim() : '';
+
+// @desc    Issue a challan to a vehicle stopped on the road
 // @route   POST /api/challans
 // @access  Police only
 export const createChallan = async (req: Request, res: Response) => {
   try {
-    const { violation, fineAmount, dueDate } = req.body;
+    const body = req.body ?? {};
 
-    if (!violation || fineAmount === undefined) {
-      return res.status(400).json({
-        message: 'Violation ID and fine amount are required.',
-      });
+    const registrationNumber = normalizeRegistration(body.registrationNumber);
+    const driverName = text(body.driverName);
+    const driverPhone = normalizePhone(body.driverPhone);
+    const location = text(body.location);
+    const amount = Number(body.fineAmount);
+    const violationDate = body.violationDate
+      ? new Date(body.violationDate)
+      : new Date();
+    const dueDate = body.dueDate ? new Date(body.dueDate) : undefined;
+
+    const fail = (message: string) => res.status(400).json({ message });
+
+    if (!isValidRegistration(registrationNumber)) {
+      return fail('Enter a valid vehicle number.');
     }
 
-    if (!mongoose.Types.ObjectId.isValid(violation)) {
-      return res.status(400).json({
-        message: 'Invalid violation ID.',
-      });
+    if (!VEHICLE_TYPES.includes(body.vehicleType)) {
+      return fail('Select a vehicle type.');
     }
 
-    const amount = Number(fineAmount);
+    if (!driverName) {
+      return fail("The driver's name is required.");
+    }
+
+    if (!driverPhone) {
+      return fail('Enter a valid 10-digit mobile number.');
+    }
+
+    if (!VIOLATION_TYPES.includes(body.violationType)) {
+      return fail('Select a violation type.');
+    }
+
+    if (!location) {
+      return fail('Location is required.');
+    }
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({
-        message: 'Fine amount must be a valid positive number.',
-      });
+      return fail('Fine amount must be a valid positive number.');
     }
 
-    const officer = await User.findById(req.user?.id);
-
-    if (!officer || officer.role !== 'police' || !officer.isActive) {
-      return res.status(403).json({
-        message: 'Only active police officers can issue challans.',
-      });
+    if (Number.isNaN(violationDate.getTime())) {
+      return fail('Invalid violation date.');
     }
 
-    const existingChallan = await Challan.findOne({ violation });
-
-    if (existingChallan) {
-      return res.status(409).json({
-        message: 'A challan has already been issued for this violation.',
-      });
+    // A few minutes of slack for an officer's device clock running ahead.
+    if (violationDate.getTime() > Date.now() + 5 * 60 * 1000) {
+      return fail('Violation date cannot be in the future.');
     }
 
-    const violationRecord = await Violation.findById(violation);
-
-    if (!violationRecord) {
-      return res.status(404).json({
-        message: 'Violation not found.',
-      });
+    if (dueDate && Number.isNaN(dueDate.getTime())) {
+      return fail('Invalid due date.');
     }
 
-    if (violationRecord.status === 'challan_issued') {
-      return res.status(409).json({
-        message: 'A challan has already been issued for this violation.',
-      });
-    }
-
-    const vehicle = await Vehicle.findById(violationRecord.vehicle);
-
-    if (!vehicle) {
-      return res.status(404).json({
-        message: 'Associated vehicle not found.',
-      });
-    }
-
-    const parsedDueDate = dueDate ? new Date(dueDate) : undefined;
-
-    if (dueDate && (!parsedDueDate || Number.isNaN(parsedDueDate.getTime()))) {
-      return res.status(400).json({
-        message: 'Invalid due date.',
-      });
-    }
-
-    if (parsedDueDate && parsedDueDate <= new Date()) {
-      return res.status(400).json({
-        message: 'Due date must be in the future.',
-      });
+    if (dueDate && dueDate <= new Date()) {
+      return fail('Due date must be in the future.');
     }
 
     const challanNumber = `CH-${Date.now()}-${Math.floor(
@@ -91,27 +84,30 @@ export const createChallan = async (req: Request, res: Response) => {
 
     const challan = await Challan.create({
       challanNumber,
-      violation: violationRecord._id,
-      vehicle: vehicle._id,
-      issuedBy: officer._id,
+      registrationNumber,
+      vehicleType: body.vehicleType,
+      driverName,
+      driverPhone,
+      licenseNumber: text(body.licenseNumber).toUpperCase() || undefined,
+      violationType: body.violationType,
+      location,
+      violationDate,
+      description: text(body.description) || undefined,
+      issuedBy: req.user?.id,
       fineAmount: amount,
-      dueDate: parsedDueDate,
+      dueDate,
     });
-
-    violationRecord.status = 'challan_issued';
-    await violationRecord.save();
-
-    const populatedChallan = await Challan.findById(challan._id)
-      .populate('vehicle', 'registrationNumber vehicleType make model')
-      .populate('violation', 'violationType description location violationDate')
-      .populate('issuedBy', 'name email');
 
     return res.status(201).json({
       success: true,
       message: 'Challan issued successfully.',
-      challan: populatedChallan,
+      challan,
     });
   } catch (error) {
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({ message: error.message });
+    }
+
     console.error('Create challan error:', error);
     return res.status(500).json({
       message: 'Server error while issuing challan.',
@@ -119,26 +115,12 @@ export const createChallan = async (req: Request, res: Response) => {
   }
 };
 
-// @desc    Get challans based on logged-in user's role
+// @desc    List every challan
 // @route   GET /api/challans
-// @access  Police and normal users
-export const getChallans = async (req: Request, res: Response) => {
+// @access  Police only
+export const getChallans = async (_req: Request, res: Response) => {
   try {
-    let filter = {};
-
-    if (req.user?.role === 'user') {
-      const vehicles = await Vehicle.find({
-        owner: req.user.id,
-      }).select('_id');
-
-      const vehicleIds = vehicles.map((vehicle) => vehicle._id);
-
-      filter = { vehicle: { $in: vehicleIds } };
-    }
-
-    const challans = await Challan.find(filter)
-      .populate('vehicle', 'registrationNumber vehicleType make model')
-      .populate('violation', 'violationType description location violationDate')
+    const challans = await Challan.find()
       .populate('issuedBy', 'name email')
       .sort({ issuedAt: -1 });
 
@@ -154,6 +136,41 @@ export const getChallans = async (req: Request, res: Response) => {
     });
   }
 };
+
+// @desc    Challan history of one vehicle
+// @route   GET /api/challans/lookup/:registrationNumber
+// @access  Public
+export const lookupChallans = async (req: Request, res: Response) => {
+  try {
+    const registrationNumber = normalizeRegistration(
+      req.params.registrationNumber
+    );
+
+    if (!isValidRegistration(registrationNumber)) {
+      return res.status(400).json({ message: 'Enter a valid vehicle number.' });
+    }
+
+    // Only send what is needed to identify and pay a challan. Never add driver or officer details here.
+    const challans = await Challan.find({ registrationNumber })
+      .select(
+        'challanNumber violationType location violationDate fineAmount paymentStatus issuedAt dueDate paidAt'
+      )
+      .sort({ issuedAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      registrationNumber,
+      count: challans.length,
+      challans,
+    });
+  } catch (error) {
+    console.error('Challan lookup error:', error);
+    return res.status(500).json({
+      message: 'Server error while looking up challans.',
+    });
+  }
+};
+
 // @desc    Mark a challan as paid
 // @route   PATCH /api/challans/:id/pay
 // @access  Police only
