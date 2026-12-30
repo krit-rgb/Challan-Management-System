@@ -14,9 +14,10 @@ import {
 
 import MotorcycleHero from '../components/MotorcycleHero';
 import BikeStage from '../components/BikeStage';
-import CarStage from '../components/CarStage';
+import TurntableStage from '../components/TurntableStage';
 import BrandMark from '../components/BrandMark';
 import LookupForm from '../components/LookupForm';
+import { CAR_SEQUENCE, TRUCK_SEQUENCE } from '../lib/sequences';
 import './Landing.css';
 
 const PROCESS = [
@@ -70,23 +71,33 @@ const STATUS_LOOP = [
 
 const delay = (index: number) => ({ '--i': index }) as CSSProperties;
 
-type Vehicle = 'bike' | 'car';
-const VEHICLES: Vehicle[] = ['bike', 'car'];
+type Vehicle = 'bike' | 'car' | 'truck';
+const VEHICLES: Vehicle[] = ['bike', 'car', 'truck'];
+const VEHICLE_NAMES: Record<Vehicle, string> = { bike: 'Motorcycle', car: 'Car', truck: 'Bus' };
 
 const Landing = () => {
   const rootRef = useRef<HTMLDivElement>(null);
   const [vehicle, setVehicle] = useState<Vehicle>('bike');
-  // The car's frames are only fetched once someone asks for it.
-  const [carMounted, setCarMounted] = useState(false);
-  const [direction, setDirection] = useState<1 | -1>(1);
+  // A vehicle's frames are only fetched once someone asks for it.
+  const [mounted, setMounted] = useState<Vehicle[]>(['bike']);
 
   const showVehicle = (step: 1 | -1) => {
-    setDirection(step);
-    setCarMounted(true);
-    setVehicle((current) => {
-      const next = (VEHICLES.indexOf(current) + step + VEHICLES.length) % VEHICLES.length;
-      return VEHICLES[next];
-    });
+    const next = VEHICLES[(VEHICLES.indexOf(vehicle) + step + VEHICLES.length) % VEHICLES.length];
+    setMounted((current) => (current.includes(next) ? current : [...current, next]));
+    setVehicle(next);
+  };
+
+  // The hidden vehicles wait on either side: the next one to the right, the previous to the left.
+  const slotProps = (slot: Vehicle) => {
+    const offset =
+      (VEHICLES.indexOf(slot) - VEHICLES.indexOf(vehicle) + VEHICLES.length) % VEHICLES.length;
+    return {
+      className: 'security-slot',
+      'data-slot': slot,
+      'data-side': offset === 1 ? 'next' : offset === 2 ? 'previous' : undefined,
+      'aria-hidden': slot !== vehicle,
+      inert: slot !== vehicle,
+    };
   };
 
   // Reveal sections once as they scroll into view.
@@ -234,6 +245,7 @@ const Landing = () => {
       <section className="section security on-ink" id="security" data-vehicle={vehicle}>
         <div className="security-glow" aria-hidden="true" />
         <div className="security-glow security-glow-car" aria-hidden="true" />
+        <div className="security-glow security-glow-truck" aria-hidden="true" />
 
         <div className="section-inner security-inner">
           <div className="security-copy">
@@ -263,13 +275,18 @@ const Landing = () => {
             </ul>
           </div>
 
-          <div className="security-stage" data-reveal data-vehicle={vehicle} style={{ '--dir': direction } as CSSProperties}>
-            <div className="security-slot" data-slot="bike" aria-hidden={vehicle !== 'bike'} inert={vehicle !== 'bike'}>
+          <div className="security-stage" data-reveal data-vehicle={vehicle}>
+            <div {...slotProps('bike')}>
               <BikeStage speed={10} startFrame={88} scale={1} cy={0.5} shadow="rgba(0, 0, 0, 0.55)" />
             </div>
-            {carMounted && (
-              <div className="security-slot" data-slot="car" aria-hidden={vehicle !== 'car'} inert={vehicle !== 'car'}>
-                <CarStage speed={10} startFrame={0} scale={1} cy={0.5} />
+            {mounted.includes('car') && (
+              <div {...slotProps('car')}>
+                <TurntableStage sequence={CAR_SEQUENCE} label="3D render of a car" />
+              </div>
+            )}
+            {mounted.includes('truck') && (
+              <div {...slotProps('truck')}>
+                <TurntableStage sequence={TRUCK_SEQUENCE} label="3D render of a bus" scale={0.92} />
               </div>
             )}
 
@@ -281,7 +298,7 @@ const Landing = () => {
             </button>
 
             <p className="mono security-hint">
-              <span aria-live="polite">{vehicle === 'bike' ? 'Motorcycle' : 'Car'}</span>
+              <span aria-live="polite">{VEHICLE_NAMES[vehicle]}</span>
               {' · '}Drag to turn
             </p>
           </div>

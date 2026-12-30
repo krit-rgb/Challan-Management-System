@@ -2,31 +2,23 @@ import { useEffect, useRef, type RefObject } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
-import './CarHero.css';
+import type { Sequence } from '../lib/sequences';
+import './TurntableHero.css';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
-/** One full 360-degree turn, rendered in Blender. Frames are car_0001 to car_0120. */
-export const CAR_FRAME_COUNT = 120;
-const LAST_FRAME = CAR_FRAME_COUNT - 1;
-/** Frames are 1920x1080 and uncropped. */
-const FRAME_WIDTH = 1920;
-const FRAME_HEIGHT = 1080;
 /** How many frames are fetched at once after the first one. */
 const PRELOAD_CONCURRENCY = 6;
-
-const framePath = (index: number) =>
-  `/car-sequence/car_${String(index + 1).padStart(4, '0')}.png`;
-
-const clampFrame = (value: number) =>
-  Number.isFinite(value) ? Math.min(LAST_FRAME, Math.max(0, Math.round(value))) : 0;
 
 const isReady = (image?: HTMLImageElement | null): image is HTMLImageElement =>
   !!image && image.complete && image.naturalWidth > 0;
 
+const clampFrame = (value: number, last: number) =>
+  Number.isFinite(value) ? Math.min(last, Math.max(0, Math.round(value))) : 0;
+
 /** The requested frame if it has loaded, otherwise the closest one that has. */
 const nearestLoaded = (frames: (HTMLImageElement | null)[], index: number) => {
-  for (let offset = 0; offset <= LAST_FRAME; offset++) {
+  for (let offset = 0; offset < frames.length; offset++) {
     const before = frames[index - offset];
     if (isReady(before)) return before;
     const after = frames[index + offset];
@@ -36,20 +28,22 @@ const nearestLoaded = (frames: (HTMLImageElement | null)[], index: number) => {
 };
 
 /** Handle for a parent that drives the rotation itself (progress 0 to 1 is one full turn). */
-export interface CarHeroHandle {
+export interface TurntableHeroHandle {
   setProgress: (progress: number) => void;
 }
 
-interface CarHeroProps {
+interface TurntableHeroProps {
+  /** Must be a stable (module-level) object. */
+  sequence: Sequence;
   className?: string;
   /** Accessible description of the canvas. */
-  label?: string;
+  label: string;
   /**
    * Element (or selector) whose scroll range drives the rotation.
    * Defaults to the component's own wrapper.
    */
   trigger?: gsap.DOMTarget;
-  /** ScrollTrigger start and end. Defaults cover the time the car is on screen. */
+  /** ScrollTrigger start and end. Defaults cover the time the vehicle is on screen. */
   start?: string | number;
   end?: string | number;
   /** `true` follows the scrollbar exactly, a number adds that many seconds of smoothing. */
@@ -59,8 +53,8 @@ interface CarHeroProps {
    * drives it through `controlRef`. Defaults to true.
    */
   scroll?: boolean;
-  controlRef?: RefObject<CarHeroHandle | null>;
-  /** Milliseconds to wait before fetching frames 2 to 120 (the first loads at once). */
+  controlRef?: RefObject<TurntableHeroHandle | null>;
+  /** Milliseconds to wait before fetching the remaining frames (the first loads at once). */
   preloadDelay?: number;
   /** Called once the first frame has been drawn. */
   onReady?: () => void;
@@ -68,9 +62,10 @@ interface CarHeroProps {
   onError?: () => void;
 }
 
-export default function CarHero({
+export default function TurntableHero({
+  sequence,
   className,
-  label = 'A car turning through a full rotation as you scroll',
+  label,
   trigger,
   start = 'top bottom',
   end = 'bottom top',
@@ -80,7 +75,7 @@ export default function CarHero({
   preloadDelay = 0,
   onReady,
   onError,
-}: CarHeroProps) {
+}: TurntableHeroProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Latest callbacks, so changing them never rebuilds the ScrollTrigger.
@@ -95,7 +90,9 @@ export default function CarHero({
       const canvas = canvasRef.current;
       if (!wrap || !canvas) return;
 
-      const frames: (HTMLImageElement | null)[] = new Array(CAR_FRAME_COUNT).fill(null);
+      const { count, frameWidth, frameHeight, framePath } = sequence;
+      const lastFrame = count - 1;
+      const frames: (HTMLImageElement | null)[] = new Array(count).fill(null);
       const state = { frame: 0 };
       let disposed = false;
       let drawn = -1;
@@ -109,7 +106,7 @@ export default function CarHero({
         const cssH = canvas.clientHeight;
         if (!ctx || !cssW || !cssH) return;
 
-        const target = clampFrame(state.frame);
+        const target = clampFrame(state.frame, lastFrame);
         const image = nearestLoaded(frames, target);
         if (!image) return;
 
@@ -132,9 +129,9 @@ export default function CarHero({
         ctx.imageSmoothingQuality = 'high';
 
         // Contain-fit, so the frame is never stretched.
-        const scale = Math.min(cssW / FRAME_WIDTH, cssH / FRAME_HEIGHT);
-        const w = FRAME_WIDTH * scale;
-        const h = FRAME_HEIGHT * scale;
+        const scale = Math.min(cssW / frameWidth, cssH / frameHeight);
+        const w = frameWidth * scale;
+        const h = frameHeight * scale;
         ctx.drawImage(image, (cssW - w) / 2, (cssH - h) / 2, w, h);
 
         drawn = key;
@@ -156,7 +153,7 @@ export default function CarHero({
             if (disposed) return resolve();
             frames[index] = image;
             // Repaint only if this frame is the one currently wanted.
-            if (index === clampFrame(state.frame) || !announced) draw();
+            if (index === clampFrame(state.frame, lastFrame) || !announced) draw();
             resolve();
           };
           image.onerror = () => resolve(); // a missing frame falls back to its neighbour
@@ -180,7 +177,7 @@ export default function CarHero({
         // Then the rest, a few at a time, so the first paint is not starved.
         let next = 1;
         const worker = async () => {
-          while (!disposed && next < CAR_FRAME_COUNT) {
+          while (!disposed && next < count) {
             await loadFrame(next++);
           }
         };
@@ -194,7 +191,7 @@ export default function CarHero({
       if (controlRef) {
         controlRef.current = {
           setProgress: (progress) => {
-            state.frame = clampFrame(progress * LAST_FRAME);
+            state.frame = clampFrame(progress * lastFrame, lastFrame);
             draw();
           },
         };
@@ -205,7 +202,7 @@ export default function CarHero({
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         if (!scroll) return;
         const tween = gsap.to(state, {
-          frame: LAST_FRAME,
+          frame: lastFrame,
           ease: 'none',
           onUpdate: () => draw(),
           scrollTrigger: {
@@ -235,12 +232,12 @@ export default function CarHero({
         frames.fill(null);
       };
     },
-    { scope: wrapRef, dependencies: [trigger, start, end, scrub, scroll, preloadDelay] },
+    { scope: wrapRef, dependencies: [sequence, trigger, start, end, scrub, scroll, preloadDelay] },
   );
 
   return (
-    <div ref={wrapRef} className={['car-hero', className].filter(Boolean).join(' ')}>
-      <canvas ref={canvasRef} className="car-hero-canvas" role="img" aria-label={label} />
+    <div ref={wrapRef} className={['turntable-hero', className].filter(Boolean).join(' ')}>
+      <canvas ref={canvasRef} className="turntable-hero-canvas" role="img" aria-label={label} />
     </div>
   );
 }

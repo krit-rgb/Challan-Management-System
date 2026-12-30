@@ -11,7 +11,8 @@ import {
   loadBikeFrames,
   paintBike,
 } from '../lib/bikeFrames';
-import CarHero, { type CarHeroHandle } from './CarHero';
+import { CAR_SEQUENCE, TRUCK_SEQUENCE } from '../lib/sequences';
+import TurntableHero, { type TurntableHeroHandle } from './TurntableHero';
 import LookupForm from './LookupForm';
 import './MotorcycleHero.css';
 
@@ -27,7 +28,8 @@ const leave = { autoAlpha: 0, y: -36, filter: 'blur(6px)' };
 export default function MotorcycleHero() {
   const sectionRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const carRef = useRef<CarHeroHandle | null>(null);
+  const carRef = useRef<TurntableHeroHandle | null>(null);
+  const truckRef = useRef<TurntableHeroHandle | null>(null);
 
   useGSAP(
     () => {
@@ -37,8 +39,9 @@ export default function MotorcycleHero() {
 
       const { frames, firstFrame } = loadBikeFrames();
       // Each vehicle makes one full turn in its own chapter. `overall` is the whole timeline.
-      const state = { progress: 0, car: 0, overall: 0, swap: 0 };
+      const state = { progress: 0, car: 0, truck: 0, overall: 0, swap: 0, swapTruck: 0 };
       const carEl = section.querySelector<HTMLElement>('.hero-car');
+      const truckEl = section.querySelector<HTMLElement>('.hero-truck');
       let disposed = false;
 
       const angleEl = section.querySelector<HTMLElement>('[data-angle]');
@@ -77,6 +80,16 @@ export default function MotorcycleHero() {
           carEl.style.top = `${ch * (compact ? 0.82 : 0.795) - carH * 0.81}px`;
         }
 
+        // The bus is the longest of the three, so it is sized from its own frames. The pivot it
+        // turns on sits at 0.515 of the frame width, its tyres around 0.93 of the height.
+        if (truckEl) {
+          const aspect = TRUCK_SEQUENCE.frameWidth / TRUCK_SEQUENCE.frameHeight;
+          const truckW = compact ? cw * 1.04 : Math.min(cw * 0.58, ch * 0.5 * aspect, 1100);
+          truckEl.style.width = `${truckW}px`;
+          truckEl.style.left = `${cw * (compact ? 0.5 : 0.71) - truckW * 0.515}px`;
+          truckEl.style.top = `${ch * (compact ? 0.83 : 0.81) - (truckW / aspect) * 0.93}px`;
+        }
+
         paintBike(canvas, frames, {
           cx: compact ? 0.5 : 0.69,
           cy,
@@ -84,33 +97,31 @@ export default function MotorcycleHero() {
           position: state.progress * (FRAME_COUNT - 1),
         });
 
-        // The bike fades and slides left as the car takes over.
-        // Match and move: both vehicles share one ground line, scale and three-quarter
-        // pose, and travel as a single motion. The bike drives off left as the car arrives
-        // from the right, with a little motion blur at the fastest point.
-        const swap = state.swap;
+        // Match and move: the vehicles share one ground line and travel as a single motion.
+        // The outgoing one drives off left as the next arrives from the right, with a
+        // little motion blur at the fastest point.
+        const { swap, swapTruck } = state;
         const travel = cw * 0.85;
         const ease = (t: number) => {
           const c = Math.min(1, Math.max(0, t));
           return c * c * (3 - 2 * c);
         };
-        const blur = Math.sin(Math.PI * swap) * 8;
-        const blurValue = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : 'none';
+        // `arrive` and `leave` run from 0 to 1 as the vehicle comes in and goes out.
+        const place = (el: HTMLElement, arrive: number, leave: number) => {
+          const moving = leave > 0 ? leave : arrive < 1 ? arrive : 0;
+          const blur = Math.sin(Math.PI * moving) * 8;
+          el.style.opacity = String(ease((arrive - 0.3) / 0.5) * (1 - ease((leave - 0.2) / 0.5)));
+          el.style.transform = `translateX(${(1 - arrive - leave) * travel}px)`;
+          el.style.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : 'none';
+          el.style.visibility = arrive > 0 && leave < 1 ? 'visible' : 'hidden';
+        };
 
-        canvas.style.opacity = String(1 - ease((swap - 0.2) / 0.5));
-        canvas.style.transform = `translateX(${-swap * travel}px)`;
-        canvas.style.filter = blurValue;
-        canvas.style.visibility = swap >= 1 ? 'hidden' : 'visible';
+        place(canvas, 1, swap);
+        if (carEl) place(carEl, swap, swapTruck);
+        if (truckEl) place(truckEl, swapTruck, 0);
 
-        if (carEl) {
-          carEl.style.opacity = String(ease((swap - 0.3) / 0.5));
-          carEl.style.transform = `translateX(${(1 - swap) * travel}px)`;
-          carEl.style.filter = blurValue;
-          carEl.style.visibility = swap > 0 ? 'visible' : 'hidden';
-        }
-
-        const chapter = state.overall < 0.3 ? 0 : state.overall < 0.7 ? 1 : 2;
-        const turn = chapter === 0 ? state.progress : state.car;
+        const chapter = state.overall < 0.29 ? 0 : state.overall < 0.64 ? 1 : 2;
+        const turn = [state.progress, state.car, state.truck][chapter];
         if (angleEl) {
           angleEl.textContent = `${String(Math.round(turn * 360)).padStart(3, '0')}°`;
         }
@@ -136,40 +147,41 @@ export default function MotorcycleHero() {
           scrollTrigger: {
             trigger: section,
             start: 'top top',
-            end: '+=220%',
+            end: '+=300%',
             pin: true,
             scrub: 0.3,
             anticipatePin: 1,
           },
         });
 
-        const showCar = () => carRef.current?.setProgress(state.car);
+        // Each turn also repaints, so a vehicle and its frame never fall out of step.
+        const showCar = () => {
+          carRef.current?.setProgress(state.car);
+          render();
+        };
+        const showTruck = () => {
+          truckRef.current?.setProgress(state.truck);
+          render();
+        };
 
         timeline
           // Chapter 01: the bike makes its full turn.
-          .to(state, { progress: 1, duration: 0.27, onUpdate: render }, 0)
+          .to(state, { progress: 1, duration: 0.23, onUpdate: render }, 0)
           // Hand over, bike out and car in as one move.
-          .to(state, { swap: 1, duration: 0.14, ease: 'power2.inOut', onUpdate: render }, 0.27)
-          // Chapter 02: the car makes its full turn. Chapter 03 holds it until the truck exists.
-          .to(
-            state,
-            {
-              car: 1,
-              duration: 0.28,
-              onUpdate: () => {
-                showCar();
-                render();
-              },
-            },
-            0.41,
-          )
+          .to(state, { swap: 1, duration: 0.12, ease: 'power2.inOut', onUpdate: render }, 0.23)
+          // Chapter 02: the car makes its full turn.
+          .to(state, { car: 1, duration: 0.23, onUpdate: showCar }, 0.35)
+          // Car out, bus in.
+          .to(state, { swapTruck: 1, duration: 0.12, ease: 'power2.inOut', onUpdate: render }, 0.58)
+          // Chapter 03: the bus makes its full turn.
+          .to(state, { truck: 1, duration: 0.3, onUpdate: showTruck }, 0.7)
           .to(state, { overall: 1, duration: 1, onUpdate: render }, 0)
           .fromTo('.hero-ghost', { xPercent: 8 }, { xPercent: -8, duration: 1 }, 0)
           .fromTo('.hero-dashes', { xPercent: 0 }, { xPercent: -50, duration: 1 }, 0)
-          .to(one, { ...leave, duration: 0.07 }, 0.2)
-          .to(two, { ...shown, duration: 0.07 }, 0.34)
-          .to(two, { ...leave, duration: 0.07 }, 0.62)
-          .to(three, { ...shown, duration: 0.07 }, 0.74)
+          .to(one, { ...leave, duration: 0.07 }, 0.18)
+          .to(two, { ...shown, duration: 0.07 }, 0.29)
+          .to(two, { ...leave, duration: 0.07 }, 0.54)
+          .to(three, { ...shown, duration: 0.07 }, 0.65)
           .to('.hero-scroll', { autoAlpha: 0, duration: 0.05 }, 0.04);
 
         window.addEventListener('resize', render);
@@ -271,12 +283,22 @@ export default function MotorcycleHero() {
         <div className="hero-dashes" />
       </div>
 
-      <CarHero
+      <TurntableHero
+        sequence={CAR_SEQUENCE}
         className="hero-car"
         scroll={false}
         controlRef={carRef}
         preloadDelay={1500}
         label="A car turning through a full rotation as you scroll"
+      />
+
+      <TurntableHero
+        sequence={TRUCK_SEQUENCE}
+        className="hero-truck"
+        scroll={false}
+        controlRef={truckRef}
+        preloadDelay={2500}
+        label="A bus turning through a full rotation as you scroll"
       />
 
       <canvas

@@ -1,60 +1,56 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import type { Sequence } from '../lib/sequences';
 import './BikeStage.css';
 
-const FRAME_COUNT = 120;
-const FRAME_W = 1920;
-const FRAME_H = 1080;
-/**
- * The car fills only part of each 1920x1080 frame, wherever it turns. Drawing just this
- * region (x 6.5%-89.5%, y 26%-90%) lets it fill the stage the way the bike does.
- */
-const CROP = { x: 0.065, y: 0.26, w: 0.83, h: 0.64 };
-const CROP_ASPECT = (CROP.w * FRAME_W) / (CROP.h * FRAME_H);
 const PRELOAD_CONCURRENCY = 6;
-
-const framePath = (index: number) =>
-  `/car-sequence/car_${String(index + 1).padStart(4, '0')}.png`;
 
 const isReady = (image?: HTMLImageElement | null): image is HTMLImageElement =>
   !!image && image.complete && image.naturalWidth > 0;
 
-const wrap = (value: number) => ((value % FRAME_COUNT) + FRAME_COUNT) % FRAME_COUNT;
-
 const prefersReducedMotion = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-interface CarStageProps {
+interface TurntableStageProps {
+  /** Must be a stable (module-level) object. */
+  sequence: Sequence;
+  /** Accessible description, naming the vehicle. */
+  label: string;
   className?: string;
-  /** Idle rotation in frames per second. 0 keeps the car still. */
+  /** Idle rotation in frames per second. 0 keeps the vehicle still. */
   speed?: number;
   /** Starting angle, as a frame index. */
   startFrame?: number;
-  /** Car width as a fraction of the stage width. */
+  /** Vehicle width as a fraction of the stage width. */
   scale?: number;
   cx?: number;
   cy?: number;
 }
 
 /**
- * The rendered car as a self-contained stage, behaving like BikeStage: it idles in a slow
+ * A rendered turntable as a self-contained stage, behaving like BikeStage: it idles in a slow
  * loop, can be grabbed and turned, and carries the release velocity forward before settling.
  * Frames belong to this instance and are released when it unmounts.
  */
-const CarStage = ({
+const TurntableStage = ({
+  sequence,
+  label,
   className = '',
   speed = 10,
   startFrame = 0,
   scale = 1,
   cx = 0.5,
   cy = 0.5,
-}: CarStageProps) => {
+}: TurntableStageProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const frames: (HTMLImageElement | null)[] = new Array(FRAME_COUNT).fill(null);
+    const { count, frameWidth, frameHeight, crop, framePath } = sequence;
+    const cropAspect = (crop.w * frameWidth) / (crop.h * frameHeight);
+    const wrap = (value: number) => ((value % count) + count) % count;
+    const frames: (HTMLImageElement | null)[] = new Array(count).fill(null);
     const idleSpeed = prefersReducedMotion() ? 0 : speed;
 
     let position = startFrame;
@@ -70,7 +66,7 @@ const CarStage = ({
 
     const nearest = (index: number) => {
       const target = wrap(Math.round(index));
-      for (let offset = 0; offset < FRAME_COUNT; offset++) {
+      for (let offset = 0; offset < count; offset++) {
         const before = frames[wrap(target - offset)];
         if (isReady(before)) return before;
         const after = frames[wrap(target + offset)];
@@ -100,15 +96,15 @@ const CarStage = ({
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
-      // Fit inside the stage in both directions so the car is never clipped.
-      const width = Math.min(cssW * scale, cssH * 0.94 * CROP_ASPECT);
-      const height = width / CROP_ASPECT;
+      // Fit inside the stage in both directions so the vehicle is never clipped.
+      const width = Math.min(cssW * scale, cssH * 0.94 * cropAspect);
+      const height = width / cropAspect;
       ctx.drawImage(
         image,
-        CROP.x * FRAME_W,
-        CROP.y * FRAME_H,
-        CROP.w * FRAME_W,
-        CROP.h * FRAME_H,
+        crop.x * frameWidth,
+        crop.y * frameHeight,
+        crop.w * frameWidth,
+        crop.h * frameHeight,
         cssW * cx - width / 2,
         cssH * cy - height / 2,
         width,
@@ -158,7 +154,7 @@ const CarStage = ({
 
     const onPointerMove = (event: PointerEvent) => {
       if (!dragging) return;
-      const framesPerPixel = FRAME_COUNT / (canvas.clientWidth * 1.5);
+      const framesPerPixel = count / (canvas.clientWidth * 1.5);
       const dx = event.clientX - lastPointerX;
       const dt = Math.max(event.timeStamp - lastPointerTime, 1) / 1000;
       position = wrap(position - dx * framesPerPixel);
@@ -173,7 +169,7 @@ const CarStage = ({
       canvas.releasePointerCapture(event.pointerId);
       canvas.classList.remove('is-dragging');
       if (event.timeStamp - lastPointerTime > 90) velocity = 0;
-      velocity = Math.max(-FRAME_COUNT, Math.min(FRAME_COUNT, velocity));
+      velocity = Math.max(-count, Math.min(count, velocity));
       wake();
     };
 
@@ -223,7 +219,7 @@ const CarStage = ({
       wake();
       let next = 0;
       const worker = async () => {
-        while (!disposed && next < FRAME_COUNT) {
+        while (!disposed && next < count) {
           const index = next++;
           if (index !== first) await loadFrame(index);
         }
@@ -244,7 +240,7 @@ const CarStage = ({
       window.removeEventListener('resize', onResize);
       frames.fill(null);
     };
-  }, [speed, startFrame, scale, cx, cy]);
+  }, [sequence, speed, startFrame, scale, cx, cy]);
 
   return (
     <canvas
@@ -252,9 +248,9 @@ const CarStage = ({
       className={`bike-stage ${className}`}
       role="img"
       tabIndex={0}
-      aria-label="3D render of a car. Drag, or use the left and right arrow keys, to turn it."
+      aria-label={`${label}. Drag, or use the left and right arrow keys, to turn it.`}
     />
   );
 };
 
-export default CarStage;
+export default TurntableStage;
