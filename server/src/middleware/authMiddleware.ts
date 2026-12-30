@@ -13,6 +13,8 @@ declare global {
     interface Request {
       user?: {
         id: string;
+        name: string;
+        email: string;
         role: 'police' | 'user';
       };
     }
@@ -55,13 +57,24 @@ export const protect = async (
 
     req.user = {
       id: user._id.toString(),
+      name: user.name,
+      email: user.email,
       role: user.role,
     };
 
     next();
   } catch (error) {
-    return res.status(401).json({
-      message: 'Invalid or expired authentication token',
+    // Only a bad token is the caller's fault; a database failure must not
+    // sign every officer out.
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({
+        message: 'Invalid or expired authentication token',
+      });
+    }
+
+    console.error('Authentication error:', error);
+    return res.status(500).json({
+      message: 'Server error during authentication',
     });
   }
 };

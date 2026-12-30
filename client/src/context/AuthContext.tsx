@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import api from '../api/axios';
+import api, { SESSION_EXPIRED } from '../api/axios';
 
 export interface User {
   id: string;
@@ -67,14 +67,15 @@ export const AuthProvider = ({
 
         // Drop sessions left over from the old vehicle-owner accounts.
         if (restored.role !== 'police') {
+          localStorage.removeItem('token');
           throw new Error('Not an officer session');
         }
 
         setUser(restored);
         setToken(savedToken);
       } catch {
-        localStorage.removeItem('token');
-        setToken(null);
+        // A rejected token is cleared by the API client. Anything else, such as
+        // the server being unreachable, keeps it so a reload can restore it.
         setUser(null);
       } finally {
         setLoading(false);
@@ -82,6 +83,16 @@ export const AuthProvider = ({
     };
 
     restoreSession();
+  }, []);
+
+  useEffect(() => {
+    const endSession = () => {
+      setToken(null);
+      setUser(null);
+    };
+
+    window.addEventListener(SESSION_EXPIRED, endSession);
+    return () => window.removeEventListener(SESSION_EXPIRED, endSession);
   }, []);
 
   const login = async (email: string, password: string) => {

@@ -21,7 +21,7 @@ const createToken = (userId: string, role: string): string => {
 // Log in a police officer
 export const loginUser = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
     if (
       typeof email !== 'string' ||

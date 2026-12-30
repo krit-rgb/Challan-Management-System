@@ -107,7 +107,7 @@ npm install
 
 ### 4. Configure environment variables
 
-Create a `.env` file inside the server directory using `.env.example` as a reference.
+Create a `.env` file inside the server directory using `.env.sample` as a reference.
 
 Configure:
 - PORT
@@ -132,6 +132,11 @@ npm run dev
 ```
 
 Open the local Vite URL displayed in the terminal.
+
+### Deployment
+
+- **Backend (Render):** root directory `server`, build command `npm install && npm run build`, start command `npm start`. Set `MONGO_URI` and `JWT_SECRET`, and allow Render to reach the database under Network Access in MongoDB Atlas.
+- **Frontend (Vercel):** root directory `client`. Set `VITE_API_URL` to the backend's address ending in `/api`, for example `https://your-service.onrender.com/api`, then redeploy. The value is baked in at build time.
 
 ### Upgrading an existing database
 
@@ -174,8 +179,7 @@ npm run create:police
 
 ## Important Notes
 
-- History is shown to anyone holding a phone number recorded on any challan of that vehicle.
-- A vehicle with no mobile number on record cannot be looked up.
+- Anyone who knows a vehicle number can see its challan history. Driver and officer details are not included.
 - Police accounts are created through a controlled backend script.
 - Challan payment status is manually updated in the current implementation.
 - No actual payment gateway is integrated.

@@ -31,7 +31,7 @@ const PROCESS = [
   },
   {
     title: 'Check by number',
-    text: 'Enter the vehicle number and the code sent to your phone to see every challan.',
+    text: 'Enter the vehicle number to see every challan. No account needed.',
   },
   {
     title: 'Settle the payment',
@@ -48,7 +48,7 @@ const OFFICER_POINTS = [
 
 const OWNER_POINTS = [
   'No registration or sign-in',
-  'Verify with a code on your phone',
+  'Search by vehicle number alone',
   'See paid and unpaid challans',
   'Know the total fine you still owe',
 ];
@@ -221,7 +221,7 @@ const Landing = () => {
               </span>
               <h3>Challan lookup</h3>
               <p>
-                A read-only history, unlocked by a code sent to the phone on record.
+                A read-only history, found by vehicle number.
                 Driver and officer details are never shown.
               </p>
               <ul>

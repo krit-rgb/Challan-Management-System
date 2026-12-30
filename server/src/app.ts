@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import authRoutes from './routes/authRoutes.js';
 import challanRoutes from './routes/challanRoutes.js';
@@ -18,5 +18,21 @@ app.get('/api/health', (_req, res) => {
     message: 'Traffic Management API is running',
   });
 });
+
+// Unknown routes and unhandled errors answer in JSON like the rest of the API.
+app.use((_req, res) => {
+  res.status(404).json({ message: 'Not found' });
+});
+
+const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
+  const status = error.status ?? 500;
+  if (status >= 500) console.error('Unhandled error:', error);
+
+  res.status(status).json({
+    message: status < 500 ? 'Invalid request.' : 'Server error.',
+  });
+};
+
+app.use(handleError);
 
 export default app;

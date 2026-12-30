@@ -46,6 +46,8 @@
 .violation-management,
 .challan-management {
   display: grid;
+  /* Lets a wide table scroll inside its card instead of stretching the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 
@@ -520,4 +522,10 @@
   .management-loading::after {
     animation: none;
   }
+}
+
+/* Nine columns: tighter cells keep the Action button on screen on laptops. */
+.management-table th,
+.management-table td {
+  padding-inline: 9px;
 }
